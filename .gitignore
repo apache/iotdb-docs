@@ -22,6 +22,10 @@ dist-ssr
 coverage
 *.local
 
+# pnpm is the package manager (see packageManager in package.json);
+# an npm lockfile only ever describes a tree nobody builds.
+package-lock.json
+
 /cypress/videos/
 /cypress/screenshots/
 

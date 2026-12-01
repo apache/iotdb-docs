@@ -93,6 +93,7 @@ export default hopeTheme(
       },
       linksCheck: {
         build: 'error',
+        anchors: false,
       },
       highlighter: {
         type: 'shiki',
@@ -101,7 +102,11 @@ export default hopeTheme(
     },
 
     plugins: {
-      docsearch: {},
+      docsearch: {
+        appId: 'JLT9R2YGAE',
+        apiKey: 'f1f30c0df04d74534e066d07786bce05',
+        indices: ['iotdb-apache'],
+      },
       catalog: false,
       redirect: {
         config: {

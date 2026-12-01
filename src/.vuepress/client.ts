@@ -16,8 +16,11 @@
  * limitations under the License.
  */
 
-import { defineDocSearchConfig } from '@vuepress/plugin-docsearch/client';
-import { computed } from 'vue';
+import {
+  DocSearch as PluginDocSearch,
+  defineDocSearchConfig,
+} from '@vuepress/plugin-docsearch/client';
+import { computed, watch } from 'vue';
 import { onMounted, nextTick } from 'vue';
 import {
   defineClientConfig,
@@ -26,20 +29,30 @@ import {
   withBase,
 } from 'vuepress/client';
 import useLegacyRoute from './composables/useLegacyRoute.js';
-import DocSearch from './components/DocSearch.vue';
 import AIButton from './components/AIButton.vue';
 import Layout from './components/SidebarLayout.vue';
 import { getDocVersion } from './utils/index.js';
 
 export default defineClientConfig({
   enhance: ({ app }) => {
-    app.component('DocSearch', DocSearch);
+    app.component('DocSearch', PluginDocSearch);
     app.component('AIButton', AIButton);
   },
   setup() {
     useLegacyRoute();
     const pageData = usePageData();
     const router = useRouter();
+
+    // The docsearch plugin has no destroy() and only re-initializes its Algolia
+    // instance on locale change, so remounting the component leaves the previous
+    // instance alive: its version facet keeps answering and both modals can open.
+    // A reload is the only way to drop it, so cross-version navigation reloads.
+    watch(
+      computed(() => getDocVersion(pageData.value.path)),
+      () => {
+        window.location.reload();
+      },
+    );
 
     let lastTo = '';
 
@@ -141,15 +154,16 @@ export default defineClientConfig({
     });
 
     const docSearchConfig = computed(() => ({
-      appId: 'JLT9R2YGAE',
-      apiKey: 'f1f30c0df04d74534e066d07786bce05',
-      indexName: 'iotdb-apache',
       maxResultsPerGroup: 10,
       disableUserPersonalization: true,
-      searchParameters: {
-        indexName: 'iotdb-apache',
-        facetFilters: [`version:${getDocVersion(pageData.value.path)}`],
-      },
+      indices: [
+        {
+          name: 'iotdb-apache',
+          searchParameters: {
+            facetFilters: [`version:${getDocVersion(pageData.value.path)}`],
+          },
+        },
+      ],
     }));
 
     defineDocSearchConfig(docSearchConfig);

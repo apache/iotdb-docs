@@ -22,25 +22,25 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
-    "@vuepress/bundler-vite": "2.0.0-rc.30",
-    "@vuepress/plugin-docsearch": "2.0.0-rc.130",
-    "@vuepress/plugin-links-check": "2.0.0-rc.130",
-    "element-plus": "^2.12.0",
-    "sass-embedded": "1.100.0",
-    "vue": "^3.5.25",
+    "@vuepress/bundler-vite": "2.0.0-rc.32",
+    "@vuepress/plugin-docsearch": "2.0.0-rc.139",
+    "@vuepress/plugin-links-check": "2.0.0-rc.139",
+    "element-plus": "^2.14.9",
+    "sass-embedded": "1.108.2",
+    "vue": "^3.5.46",
     "vue3-carousel": "0.17.0",
-    "vuepress": "2.0.0-rc.30",
-    "vuepress-theme-hope": "2.0.0-rc.107"
+    "vuepress": "2.0.0-rc.32",
+    "vuepress-theme-hope": "2.0.0-rc.111"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",
-    "@vuepress/helper": "2.0.0-rc.130",
-    "@vuepress/plugin-back-to-top": "2.0.0-rc.130",
+    "@vuepress/helper": "2.0.0-rc.139",
+    "@vuepress/plugin-back-to-top": "2.0.0-rc.139",
     "eslint": "9.39.1",
     "eslint-plugin-vue": "10.6.2",
     "gh-pages": "6.3.0",
     "globals": "16.5.0",
-    "katex": "^0.16.25",
+    "katex": "^0.19.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.48.1"
   },
@@ -48,5 +48,10 @@
     "singleQuote": true,
     "trailingComma": "all"
   },
-  "packageManager": "pnpm@10.27.0"
+  "packageManager": "pnpm@10.27.0",
+  "pnpm": {
+    "overrides": {
+      "@typescript-eslint/typescript-estree>minimatch": "^11.0.1"
+    }
+  }
 }
