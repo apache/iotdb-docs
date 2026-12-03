@@ -1,0 +1,34 @@
+diff --git a/dist/node/index.js b/dist/node/index.js
+index e177ce448915c5d9c327a16a247c3ce80a8c2a99..cef73c7ab24ace5d6193046f86810c9f1ccba6bd 100644
+--- a/dist/node/index.js
++++ b/dist/node/index.js
+@@ -3778,28 +3778,7 @@ const usePlugins = (app, themeData, { highlighter }, plugins, hotReload, behavio
+ };
+ 
+ // src/node/prepare/prepareConfigFile.ts
+-const scrollBehaviorCode = `\
+-    const { scrollBehavior } = router.options;
+-
+-    // VuePress rc.32+ restores the scroll position right after the route
+-    // changes, before the page transition has inserted the new page. Restore
+-    // it after the transition ourselves so hash targets exist when they are
+-    // scrolled into view.
+-    router.options.scrollBehavior = scrollBehavior
+-      ? async (...args) => {
+-          await scrollPromise.wait();
+-
+-          return scrollBehavior(...args);
+-        }
+-      : async (to, _from, savedPosition) => {
+-          await scrollPromise.wait();
+-
+-          if (savedPosition) return savedPosition;
+-          if (to.hash) return { el: to.hash };
+-
+-          return { top: 0 };
+-        };
+-`;
++const scrollBehaviorCode = ``;
+ const prepareConfigFile = (app, { enableCatalog, enableBlog, enableEncrypt, enableIcon }, { custom }) => {
+ 	const imports = [];
+ 	const enhances = [];
