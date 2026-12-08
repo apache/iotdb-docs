@@ -32,6 +32,7 @@ IoTDB 生态集成打通时序数据全链路：通过数据采集实现设备�
 - SQL 开发
   - DBeaver [DBeaver](./DBeaver.md)
   - DataGrip  [DataGrip  ](./DataGrip.md)
+  - CloudDM [CloudDM](./CloudDM.md)
 - 编程框架
   - Spring Boot Starter [Spring Boot Starter](./Spring-Boot-Starter.md)
   - Mybatis Generator [Mybatis Generator](./Mybatis-Generator.md)

@@ -209,6 +209,7 @@ export const enSidebar = {
           collapsible: true,
           children: [
             { text: 'DBeaver', link: 'DBeaver' },
+            { text: 'CloudDM', link: 'CloudDM' },
             { text: 'DataGrip', link: 'DataGrip' },
           ],
         },

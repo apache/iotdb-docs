@@ -38,6 +38,7 @@ The following documentation will help you quickly and comprehensively understand
 - SQL Development
     - DBeaver [DBeaver](./DBeaver.md)
     - DataGrip  [DataGrip  ](./DataGrip.md)
+    - CloudDM [CloudDM](./CloudDM.md)
 - Programming Framework
     - Spring Boot Starter [Spring Boot Starter](./Spring-Boot-Starter.md)
     - Mybatis Generator [Mybatis Generator](./Mybatis-Generator.md)

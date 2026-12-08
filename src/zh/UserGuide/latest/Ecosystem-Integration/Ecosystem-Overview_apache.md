@@ -42,5 +42,6 @@ IoTDB 生态集成打通时序数据全链路：通过数据采集实现设备�
   - DataEase [DataEase](./DataEase.md)
 - SQL 开发
   - DBeaver [DBeaver](./DBeaver.md)
+  - CloudDM [CloudDM](./CloudDM.md)
 - 物联网对接 
   - Thingsboard [Thingsboard](./Thingsboard.md)
