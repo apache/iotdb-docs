@@ -1,22 +1,8 @@
-<!--
-* Licensed to the Apache Software Foundation (ASF) under one
-* or more contributor license agreements.  See the NOTICE file
-* distributed with this work for additional information
-* regarding copyright ownership.  The ASF licenses this file
-* to you under the Apache License, Version 2.0 (the
-* "License"); you may not use this file except in compliance
-* with the License.  You may obtain a copy of the License at
-*
-* http://www.apache.org/licenses/LICENSE-2.0
-*
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
--->
+# Apache IoTDB 发行版本
 
-# 发行版本
+本页包含发行版本下载、如何升级、环境与校验。各版本及最新版本以发行版本表为准。
+
+## 发行版本
 
 <table>
   <tbody>
@@ -221,231 +207,88 @@
   </tbody>
 </table>
 
-历史版本下载：[https://archive.apache.org/dist/iotdb/](https://archive.apache.org/dist/iotdb/)
 
-## 环境配置
-
-- 推荐修改的操作系统参数
-
-  - 将 somaxconn 设置为 65535 以避免系统在高负载时出现 "connection reset" 错误。
-
-    ```bash
-    # Linux
-    > sudo sysctl -w net.core.somaxconn=65535
-
-    # FreeBSD or Darwin
-    > sudo sysctl -w kern.ipc.somaxconn=65535
-    ```
-
-## 关于 Version 1.0
-
-- 如何从 v0.13.x 升级到 v1.0.x?
-
-  - **1.0 版本进行了 SQL 语法约定的改动（请参考用户手册语法约定章节）,不兼容之处可以参考下方 1.0 版本不兼容的语法详细说明**。
-  - 为了保证 UDF 相关 API 的稳定性，1.0 版本中 UDF 相关 API 被独立为一个单独的 module，不再依赖 tsfile 包，已经实现的 UDF 需要改写代码，将 `TsDataType` 替换为 `Type`，将 `org.apache.iotdb.tsfile.utils.Binary` 替换成 `org.apache.iotdb.udf.api.type.Binary`，并重新进行打包装载流程。
-
-### 1.0 版本不兼容的语法详细说明
-
-在之前版本的语法约定中，为了保持兼容性，我们引入了一些会引起歧义的规定。为了避免歧义，我们设计了新的语法约定，本章将说明旧语法约定中存在的问题，以及我们做出改动的原因。
-
-#### 标识符限制增强
-
-在 0.13 及之前版本中，不使用反引号引用的标识符（包括路径结点）允许为实数（实数路径名在 `SELECT` 子句中需要用反引号括起），且允许包含部分特殊字符，**在 1.0 版本中，不使用反引号引用的标识符不允许为实数，不使用反引号引用的标识符，只允许包含字母、中文字符、下划线。**
-
-#### 路径名使用的相关问题
-
-在旧语法约定中，什么时候需要给路径结点名添加引号，用单双引号还是反引号的规则较为复杂，在新的语法约定中我们做了统一，具体可以参考本文档的相关章节。
-
-##### 单双引号和反引号的使用时机
-
-在之前的语法约定中，路径结点名被定义成标识符，但是当需要在路径结点名中使用路径分隔符 . 时，需要使用单引号或者双引号引用。这与标识符使用反引号引用的规则相悖。
-
-```sql
-# 在之前的语法约定中，如果需要创建时间序列 root.sg.`www.baidu.com`，需要使用下述语句：
-create root.sg.'www.baidu.com' with datatype=BOOLEAN, encoding=PLAIN
-
-# 该语句创建的时间序列实际为 root.sg.'www.baidu.com'，即引号一并存入,该时间序列的三个结点为{"root","sg","'www.baidu.com'"}
-
-# 在查询语句中，如果希望查询该时间序列的数据，查询语句如下：
-select 'www.baidu.com' from root.sg;
-```
-
-**而在 1.0 版本的语法约定中，特殊路径结点名统一使用反引号引用：**
-
-```sql
-# 在现有语法约定中，如果需要创建时间序列 root.sg.`www.baidu.com`，语法如下：
-create root.sg.`www.baidu.com` with datatype = BOOLEAN, encoding = PLAIN
-
-# 查询该时间序列可以通过如下语句：
-select `www.baidu.com` from root.sg;
-```
-
-##### 路径结点名内部使用引号的问题
-
-在旧语法约定中，在路径结点名中使用单引号 ' 和 双引号 " 时，需要使用反斜杠 \ 进行转义，且反斜杠会被视为路径结点名的一部分存入，而在使用其它标识符时没有这个限制，造成了不统一。
-
-```sql
-# 创建时间序列 root.sg.\"a
-create timeseries root.sg.`\"a` with datatype=TEXT,encoding=PLAIN;
-
-# 查询时间序列 root.sg.\"a
-select `\"a` from root.sg;
-+-----------------------------+-----------+
-|                         Time|root.sg.\"a|
-+-----------------------------+-----------+
-|1970-01-01T08:00:00.004+08:00|       test|
-+-----------------------------+-----------+
-```
-
-**在新语法约定中，特殊路径结点名统一使用反引号进行引用**，在路径结点名中使用单双引号无须添加反斜杠转义，使用反引号需要双写，具体可以参考新语法约定路径结点名章节。
-
-#### Session 接口相关
-
-##### Session 接口语法限制
-
-在 0.13 版本中，对于非 SQL 接口中使用路径结点的限制如下：
-
-- 经参数传入的路径或路径前缀中的节点：
-  - 在 SQL 语句中需要使用反引号（`）进行转义的，此处均不需要进行转义。
-  - 使用单引号或双引号括起的节点，仍需要使用单引号或双引号括起，并且要针对 JAVA 字符串进行反转义。
-  - 对于 `checkTimeseriesExists` 接口，由于内部调用了 IoTDB-SQL 接口，因此需要和 SQL 语法规范保持一致，并且针对 JAVA 字符串进行反转义。
-
-**1.0 版本中，对非 SQL 接口中使用路径结点的限制增强：**
-
-- **经参数传入的路径或路径前缀中的节点： 在 SQL 语句中需要使用反引号（`）进行转义的，均需要使用反引号进行转义。**
-
-- **语法说明相关代码示例可以参考：**`example/session/src/main/java/org/apache/iotdb/SyntaxConventionRelatedExample.java`
-
-##### SQL 和 Session 接口对字符串反转义处理不一致
-
-**在之前版本中，使用字符串时，SQL 和 Session 接口存在不一致的情况**。比如使用 SQL 插入 Text 类型数据时，会对字符串进行反转义处理，而使用 Session 接口时不会进行这样的处理，存在不一致。**在新的语法约定中，我们统一不对字符串做反转义处理，存入什么内容，在查询时就会得到什么内容(字符串内部使用单双引号的规则可以参考本文档字符串常量章节)。**
-
-**下面是旧语法约定中不一致的例子：**
-
-使用 Session 的 insertRecord 方法向时序 `root.sg.a` 中插入数据
-
-```Java
-// session 插入
-String deviceId = "root.sg";
-List<String> measurements = new ArrayList<>();
-measurements.add("a");
-String[] values = new String[]{"\\\\", "\\t", "\\\"", "\\u96d5"};
-for(int i = 0; i <= values.length; i++){
-  List<String> valueList = new ArrayList<>();
-  valueList.add(values[i]);
-  session.insertRecord(deviceId, i + 1, measurements, valueList);
-  }
-```
-
-查询 root.sg.a 的数据，可以看到没有做反转义处理：
-
-```
-// 查询结果
-+-----------------------------+---------+
-|                         Time|root.sg.a|
-+-----------------------------+---------+
-|1970-01-01T08:00:00.001+08:00|       \\|
-|1970-01-01T08:00:00.002+08:00|       \t|
-|1970-01-01T08:00:00.003+08:00|       \"|
-|1970-01-01T08:00:00.004+08:00|   \u96d5|
-+-----------------------------+---------+
-```
-
-而使用 SQL 向 root.sg.a 中插入数据
-
-```sql
-# SQL 插入
-insert into root.sg(time, a) values(1, "\\")
-insert into root.sg(time, a) values(2, "\t")
-insert into root.sg(time, a) values(3, "\"")
-insert into root.sg(time, a) values(4, "\u96d5")
-```
-
-查询 root.sg.a 的数据，可以看到字符串进行了反转义：
-
-```
-// 查询结果
-+-----------------------------+---------+
-|                         Time|root.sg.a|
-+-----------------------------+---------+
-|1970-01-01T08:00:00.001+08:00|        \|
-|1970-01-01T08:00:00.002+08:00|         |
-|1970-01-01T08:00:00.003+08:00|        "|
-|1970-01-01T08:00:00.004+08:00|       雕|
-+-----------------------------+---------+
-```
+历史版本：[archive\.apache\.org/dist/iotdb](https://archive.apache.org/dist/iotdb/)
 
 ## 如何升级
 
-- 如何升级小版本 （例如，从 v0.12.4 to v0.12.5)?
+### 通用步骤（所有版本适用）
 
-  - 同一个大版本下的多个小版本是互相兼容的。
-  - 只需要下载新的小版本， 然后修改其配置文件，使其与原有版本的设置一致。
-  - 停掉旧版本进程，启动新版本即可。
+1. **停写**：停止应用写入，在旧版本 CLI 执行 `FLUSH;`，然后停止实例。
 
-- 如何从 v0.13.x 升级到 v1.0.x？
+2. **备份**：`data`、`conf`、`ext`（插件）和原安装包。回滚只能靠这份备份。
 
-  - 0.13 版本与 1.0 版本的文件目录结构不同，**<span style="color:red">不能将 0.13 的 data 目录直接拷贝到 1.0 集群使用</span>**。如果需要将 0.13 的数据导入至 1.0，可以使用 [LOAD](../UserGuide/latest/Tools-System/Data-Import-Tool_apache) 功能;
-  - **0.13 版本的默认 RPC 地址是 0.0.0.0，1.0 版本的默认 RPC 地址是 127.0.0.1**
+3. **换程序**：解压新包到新目录，用它的 `lib`、`sbin` 替换旧目录，`data` 原地不动。
 
-- 如何从 v1.0.0 升级到 v1.x.0？
+4. **迁配置**：`conf` 用目标包的，但保留旧的 `conf/iotdb-system.properties`，对照目标包的同名 `.template` 增删配置项；时间戳精度、副本数、内部地址与端口、seed 节点等**首次启动后不可改的参数必须沿用旧值**。
 
-  - 停止写入，下载新版本文件，将 lib 文件夹全部替换，重启即可
+5. **启动验证**：`SHOW VERSION;` 返回目标版本，再查询升级前的历史数据（表模型用 `start-cli.sh -sql_dialect table`）。
 
-- 如何从 v0.12.x 升级到 v0.13.x?
-  - 0.12 与 0.13 的数据文件格式兼容，但写前日志等格式不兼容，因此需要进行升级（但速度很快）：
-  - **<span style="color:red">在 0.12 的 CLI 中执行 `SET SYSTEM TO READONLY` 命令，并停止新数据的写入。</span>**
-  - 在 CLI 执行 `flush` 命令，确保关闭所有的 TsFile 文件。
-  - 我们推荐提前备份整个 data 目录，以备回滚。
-  - 下载最新 0.13 版本，解压并修改配置文件，尤其是 **<span style="color:red">时间戳精度等首次启动后不可修改的配置参数 </span>**。并将各数据目录都指向备份的或者 v0.12 原来使用的数据目录。
-  - 停止 v0.12 的实例，启动 v0.13 的实例。
-  - **<span style="color:red">执行上述步骤后, 请确认`data/system/schema/system.properties`文件中的 `iotdb_version` 是 `0.13.x`.
-    如果不是，请手动修改为`0.13.x`。</span>**
-  - **注意：0.13 的配置文件进行了较大改动，因此不要直接将 0.12 的配置文件用于 0.13**
-  - **0.13 进行了 SQL 语法的改动，不使用反引号括起的标识符中仅能包含如下字符，否则需要使用反引号括起。**
-    - **\[0-9 a-z A-Z _ : @ # $ { }] （字母，数字，部分特殊字符）**
-    - **\['\u2E80'..'\u9FFF'] （UNICODE 中文字符）**
-  - **0.13 中 `SELECT` 子句中路径结点名如果是实数，需要使用反引号引起，用于与表达式中的常数区分。如语句 "select 123 + \`123\` from root.sg"，前一个 123 表示常数，后一个 \`123\`会和 root.sg 拼接，表示路径 root.sg.\`123\`。**
-- 如何从 v0.11.x 或 v0.10.x 升级到 v0.12.x?
+```Bash
+sbin/stop-standalone.sh                    # 停机；集群先停 DataNode 再停 ConfigNode
+sbin/start-confignode.sh -d
+sbin/start-datanode.sh -d                  # V2.0.4 起 Windows 脚本在 sbin\windows\ 下
+```
 
-  - 从 0.11 或 0.10 升级到 0.12 的过程与 v0.9 升级到 v0.10 类似，升级工具会自动进行数据文件的升级。
-  - **<span style="color:red">停掉旧版本新数据写入。</span>**
-  - 用 CLI 调用 `flush`，确保关闭所有的 TsFile 文件。
-  - 我们推荐提前备份数据文件（以及写前日志和 mlog 文件），以备回滚。
-  - 下载最新版，解压并修改配置文件。将各数据目录都指向备份的或者 v0.11 或 0.10 原来使用的数据目录。 把 0.11 中的其他修改都放到 0.12 中。
-  - 停止旧版本 IoTDB 的实例，启动 v0.12 的实例。IoTDB 将后台自动升级数据文件格式。在升级过程中数据可以进行查询和写入。
-    - 当日志中显示 `All files upgraded successfully!` 后代表升级成功。
-    - **注意 1：0.12 的配置文件进行了较大改动，因此不要直接将原本的配置文件用于 0.12**
-    - **注意 2: 由于 0.12 不支持从 0.9 或者更低版本升级，如果需要升级，请先升级到 0.10 版本**
-    - **注意 3: 在文件升级完成前，最好不要进行 delete 操作。如果删除某个 database 内的数据且该 database 内存在待升级文件，删除会失败。**
+### 按版本跨度选择做法
 
-- 如何从 v0.10.x 升级到 v0.11.x?
+|从 → 到|关键动作|
+|---|---|
+|2\.0\.x → 2\.0\.y（1\.3\.x → 1\.3\.y 同理）|换 `lib`、`sbin`，`conf` 按需合并|
+|1\.3\.x → 2\.0\.x|分两段：先升到一个较早的 2\.0\.x，再升目标版本；第一跳目标为 2\.0\.4 及之后时，`conf`、`tools` 要一起换|
+|1\.0\.x–1\.2\.x → 1\.3\.x|换 `lib`、`sbin`；配置按 1\.3\.3 的新结构重写|
+|0\.13\.x → 1\.0\.x 及更高|`data` 不通用，用 LOAD 导入；重建配置|
+|0\.12\.x 及更早 → 0\.13\.x|换 `lib`、`sbin`，启动后程序自动升级数据文件|
 
-  - 0.10 与 0.11 的数据文件格式兼容，但写前日志等格式不兼容，因此需要进行升级（但速度很快）：
-  - **<span style="color:red">停掉 0.10 的新数据写入。</span>**
-  - 用 CLI 调用`flush`，确保关闭所有的 TsFile 文件。
-  - 我们推荐提前备份写前日志和 mlog 文件，以备回滚。
-  - 下载最新版，解压并修改配置文件。将各数据目录都指向备份的或者 v0.10 原来使用的数据目录。
-  - 停止 v0.10 的实例，启动 v0.11 的实例。IoTDB 将自动升级不兼容的文件格式。
-  - **注意：0.11 的配置文件进行了较大改动，因此不要直接将 0.10 的配置文件用于 0.11**
+**同系列小版本**：直接按通用步骤升级。2\.0\.x 内部没有必须中转的版本，但升级前要确认目标版本发布说明没有不兼容变更。按版本处理的三处：跨 2\.0\.4 这一跳，`conf`、`tools` 要一起换（`iotdb-system.properties` 仍用旧的）；V2\.0\.4 起 Windows 脚本在 `sbin\windows\`；V2\.0\.11 起最低要求 JDK 17。1\.3\.x 内部若跨过 1\.3\.3，配置要按三合一结构迁移。
 
-- 如何从 v0.9.x 升级到 v0.10.x?
+**1\.3\.x → 2\.0\.x**：不要一步跳到最新版，先落到一个较早的 2\.0\.x（如 2\.0\.4）确认历史数据可读，再走同系列升级。第一跳目标为 2\.0\.4 及之后时，按上一节的方式换 `conf`、`lib`、`sbin`、`tools`；2\.0\.2 这类早期版本脚本还在 `sbin` 根目录，换 `lib`、`sbin` 即可，但建议连 `conf` 一起合并。注意：表模型是 2\.0 新增的另一套模型，升级不会把 1\.3 的树模型数据转成表。
 
-  - **<span style="color:red">停掉旧版本新数据写入。</span>**
-  - 用 CLI 调用`flush`，确保关闭所有的 TsFile 文件。
-  - 我们推荐提前备份数据文件（以及写前日志和 mlog 文件），以备回滚。
-  - 下载最新版，解压并修改配置文件。将各数据目录都指向备份的或者 v0.9 原来使用的数据目录。
-  - 停止 v0.9 的实例，启动 v0.10 的实例。IoTDB 将自动升级数据文件格式。
+**1\.0\.x–1\.2\.x → 1\.3\.x**：换 `lib`、`sbin`，配置必须按 1\.3\.3 的三合一结构重写；两处改名：`target_config_node_list` → `seed_config_node`，`storage_query_schema_consensus_free_memory_proportion` → `datanode_memory_proportion`。
 
-- 如何从 0.8.x 升级到 v0.9.x?
-  - 我们推荐提前备份数据文件（以及写前日志和 mlog 文件），以备回滚。
-  - 下载最新版，解压并修改配置文件。将各数据目录都指向备份的或者 v0.8 原来使用的数据目录。
-  - 停止 v0.8 的实例，启动 v0.9.x 的实例。IoTDB 将自动升级数据文件格式。
+**0\.13\.x → 1\.0\.x**：`data` 目录结构不兼容，不能直接拷贝，需用 LOAD 工具导入；RPC 默认地址从 `0.0.0.0` 改为 `127.0.0.1`，客户端要跟着改；标识符规则收紧——不加反引号只能包含字母、数字、下划线和中文字符，纯数字或含其它特殊字符的标识符必须用反引号（1\.0 起沿用，详见[用户手册（v1\.3\.x）· 标识符](https://iotdb.apache.org/zh/UserGuide/V1.3.x/Reference/Syntax-Rule.html)）；UDF 需改 API 后重新编译。
 
-# 所有版本
+**0\.12\.x 及更早**：数据文件由程序自动升级，日志出现 `All files upgraded successfully!` 表示完成，完成前不要 `delete`。0\.12 不支持从 0\.9 及更低版本直接升，需先到 0\.10；0\.12 → 0\.13 要 `SET SYSTEM TO READONLY` 停止写入并备份 WAL、`mlog`，启动后确认 `data/system/schema/system.properties` 里的 `iotdb_version` 为 `0.13.x`。
 
-在 [Archive repository](https://archive.apache.org/dist/iotdb/) 查看所有版本
+### 注意点
 
-# 验证哈希和签名
+- `lib`、`sbin` 是必换项，`conf`、`tools` 要不要跟着换看**目标包的目录结构**，不要凭版本号猜。
 
-除了我们的发行版，我们还在 `*.sha512` 文件中提供了 sha512 散列，并在 `*.asc` 文件中提供了加密签名。 Apache Software Foundation 提供了广泛的教程来 [验证哈希和签名](http://www.apache.org/info/verification.html)，您可以使用任何这些发布签名的 [KEYS](https://downloads.apache.org/iotdb/KEYS) 来遵循这些哈希和签名。
+- 配置永远逐项合并，不要整目录覆盖，也不要整目录沿用旧配置。
+
+- 不要照搬“把新版 `conf` 里的 `iotdb-common.sh` 拷到旧 `conf`”。该脚本在 `sbin/` 目录，启动脚本从 `sbin` 加载，`conf` 根目录没有这个文件。
+
+- 回滚只能用升级前的备份恢复；被新版本写过的数据目录不能再用旧程序启动。
+
+- Windows 用包内 `.bat`；V2\.0\.4 起在 `sbin\windows\`。Git Bash 下跑 `.sh` 会因 classpath 路径不兼容失败，与升级无关。
+
+- 集群按集群部署文档逐节点升级，先 ConfigNode 后 DataNode，每个节点验证通过再动下一个。
+
+## 环境配置
+
+- **JDK**：V2\.0\.11 起要求 JDK 17，1\.3\.x 一般可用 JDK 8/11。
+
+- **安装路径**不含空格和中文；推荐用 hostname 配置内部地址，并在 `/etc/hosts` 写好映射。
+
+- **系统参数**：`somaxconn` 设为 65535，降低高负载时的连接重置。
+
+```Bash
+# Linux
+sudo sysctl -w net.core.somaxconn=65535
+# FreeBSD / Darwin
+sudo sysctl -w kern.ipc.somaxconn=65535
+```
+
+## 验证哈希和签名
+
+发行包提供 `.sha512` 与 `.asc` 文件，可参照 [Apache 签名验证说明](https://www.apache.org/info/verification.html)，用 [IoTDB KEYS](https://downloads.apache.org/iotdb/KEYS) 校验。
+
+```Bash
+sha512sum apache-iotdb-<version>-all-bin.zip
+```
+
+哈希不一致请重新下载。
+
+## 相关链接
+
+[用户手册 v2\.0\.x](https://iotdb.apache.org/zh/UserGuide/latest-Table/QuickStart/QuickStart_apache.html) · [安装包结构](https://iotdb.apache.org/zh/UserGuide/latest-Table/Deployment-and-Maintenance/IoTDB-Package_apache.html) · [单机部署](https://iotdb.apache.org/zh/UserGuide/latest-Table/Deployment-and-Maintenance/Stand-Alone-Deployment_apache.html) · [集群部署](https://iotdb.apache.org/zh/UserGuide/latest-Table/Deployment-and-Maintenance/Cluster-Deployment_apache.html) · [发布历史](https://iotdb.apache.org/zh/UserGuide/latest-Table/IoTDB-Introduction/Release-history_apache.html)

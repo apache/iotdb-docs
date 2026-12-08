@@ -9,14 +9,19 @@
 *
 * http://www.apache.org/licenses/LICENSE-2.0
 *
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
+* Unless required by applicable law or agreed to in writing,
+* software distributed under the License is distributed on an
+* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+* KIND, either express or implied.  See the License for the
+* specific language governing permissions and limitations
+* under the License.
 -->
 
-# Release version
+# Apache IoTDB Releases
+
+This page contains release downloads, upgrade instructions, environment setup, and verification steps. Use the release table as the source of truth for available releases and the latest version.
+
+## Releases
 
 <table>
   <tbody>
@@ -221,244 +226,88 @@
   </tbody>
 </table>
 
-Legacy version are available here: [https://archive.apache.org/dist/iotdb/](https://archive.apache.org/dist/iotdb/)
 
-## Configurations
+Legacy releases are available in the [Apache archive](https://archive.apache.org/dist/iotdb/).
 
-- Recommended OS parameters
+## Upgrading
 
-  - Set the somaxconn as 65535 to avoid "connection reset" error when the system is under high load.
+### General procedure (all versions)
 
-    ```bash
-    # Linux
-    > sudo sysctl -w net.core.somaxconn=65535
+1. **Stop writes:** Stop application writes, run `FLUSH;` in the old version's CLI, and then stop the instance.
 
-    # FreeBSD or Darwin
-    > sudo sysctl -w kern.ipc.somaxconn=65535
-    ```
+2. **Back up:** Back up `data`, `conf`, `ext` (plugins), and the original installation package. Rollback is only possible from this backup.
 
-## About Version 1.0
+3. **Replace the binaries:** Extract the new package into a new directory, then replace the old `lib` and `sbin` directories with those from the new package. Leave `data` in place.
 
-**After we release version 1.0, how to upgrade from v0.13.x to v1.0.x?**
+4. **Migrate configuration:** Start with the target package's `conf` directory, but retain the old `conf/iotdb-system.properties`. Compare it with the target package's corresponding `.template` file and add or remove settings as needed. **Parameters that cannot be changed after the first startup must retain their old values**, including timestamp precision, replica count, internal addresses and ports, and seed nodes.
 
-- **Version 1.0 has changed the SQL syntax conventions (please refer to the syntax conventions section of the user manual)**.
-- In order to ensure the stability of UDF-related APIs, in version 1.0, UDF-related APIs are seperated into an independent module and no longer depend on the tsfile package. The implemented UDFs need to rewrite the code, replace `TsDataType` with `Type`, and replace `org .apache.iotdb.tsfile.utils.Binary` with `org.apache.iotdb.udf.api.type.Binary`, then redo the packaging and loading process.
+5. **Start and verify:** Confirm that `SHOW VERSION;` returns the target version, then query historical data written before the upgrade. For the table model, start the CLI with `start-cli.sh -sql_dialect table`.
 
-### Detailed description of Syntax Conventions in version 1.0 that are different from older versions
-
-In previous versions of syntax conventions, we introduced some ambiguity to maintain compatibility. To avoid ambiguity, we have designed new syntax conventions, and this chapter will explain the issues with the old syntax conventions and why we made the change.
-
-#### Issues related to identifier
-
-In version 0.13 and earlier, identifiers (including path node names) that are not quoted with backquotes are allowed to be pure numbers(Pure numeric path node names need to be enclosed in backquotes in the `SELECT` clause), and are allowed to contain some special characters. **In version 1.0, identifiers that are not quoted with backquotes are not allowed to be pure numbers and only allowed to contain letters, Chinese characters, and underscores.**
-
-#### Issues related to node name
-
-In previous versions of syntax conventions, when do you need to add quotation marks to the node name, and the rules for using single and double quotation marks or backquotes are complicated. We have unified usage of quotation marks in the new syntax conventions. For details, please refer to the relevant chapters of this document.
-
-##### When to use single and double quotes and backquotes
-
-In previous versions of syntax conventions, path node names were defined as identifiers, but when the path separator . was required in the path node name, single or double quotes were required. This goes against the rule that identifiers are quoted using backquotes.
-
-```sql
-# In the previous syntax convention, if you need to create a time series root.sg.`www.baidu.com`, you need to use the following statement:
-create root.sg.'www.baidu.com' with datatype=BOOLEAN, encoding=PLAIN
-
-# The time series created by this statement is actually root.sg.'www.baidu.com', that is, the quotation marks are stored together. The three nodes of the time series are {"root","sg","'www.baidu.com'"}.
-
-# In the query statement, if you want to query the data of the time series, the query statement is as follows:
-select 'www.baidu.com' from root.sg;
+```bash
+sbin/stop-standalone.sh                    # Stop the instance; in a cluster, stop DataNodes before ConfigNodes
+sbin/start-confignode.sh -d
+sbin/start-datanode.sh -d                  # Since V2.0.4, Windows scripts are under sbin\windows\
 ```
 
-**In the 1.0 syntax conventions, special node names are uniformly quoted using backquotes:**
+### Choose a procedure by version range
 
-```sql
-# In the new syntax convention, if you need to create a time series root.sg.`www.baidu.com`, the syntax is as follows:
-create root.sg.`www.baidu.com` with 'datatype' = 'BOOLEAN', 'encoding' = 'PLAIN'
+| From → to | Key actions |
+| --- | --- |
+| 2.0.x → 2.0.y (same applies to 1.3.x → 1.3.y) | Replace `lib` and `sbin`; merge `conf` as needed. |
+| 1.3.x → 2.0.x | Upgrade in two stages: first move to an earlier 2.0.x release, then to the target. If the first-stage target is 2.0.4 or later, replace `conf` and `tools` as well. |
+| 1.0.x–1.2.x → 1.3.x | Replace `lib` and `sbin`; rewrite the configuration to use the new 1.3.3 structure. |
+| 0.13.x → 1.0.x or later | The `data` directories are incompatible. Import data with LOAD and rebuild the configuration. |
+| 0.12.x or earlier → 0.13.x | Replace `lib` and `sbin`; the program upgrades the data files automatically on startup. |
 
-#To query the time series, you can use the following statement:
-select `www.baidu.com` from root.sg;
+**Minor releases in the same series:** Follow the general procedure. No intermediate release is required within 2.0.x, but check the target release notes for incompatible changes before upgrading. Keep these version-specific details in mind: when crossing the 2.0.4 boundary, replace `conf` and `tools` as well (`iotdb-system.properties` must still come from the old installation); since V2.0.4, Windows scripts are under `sbin\windows\`; since V2.0.11, JDK 17 is the minimum requirement. Within 1.3.x, if the upgrade crosses 1.3.3, migrate the configuration to the three-in-one structure.
+
+**1.3.x → 2.0.x:** Do not upgrade directly to the latest release. First move to an earlier 2.0.x release (for example, 2.0.4) and confirm that historical data is readable, then follow the same-series upgrade procedure. If the first-stage target is 2.0.4 or later, replace `conf`, `lib`, `sbin`, and `tools` as described above. For an earlier release such as 2.0.2, the scripts are still in the `sbin` root, so replacing `lib` and `sbin` is sufficient, though merging `conf` is recommended. Note that the table model is a separate model introduced in 2.0; upgrading does not convert tree-model data from 1.3 into table-model data.
+
+**1.0.x–1.2.x → 1.3.x:** Replace `lib` and `sbin`, and rewrite the configuration for the three-in-one structure introduced in 1.3.3. Two settings were renamed: `target_config_node_list` → `seed_config_node` and `storage_query_schema_consensus_free_memory_proportion` → `datanode_memory_proportion`.
+
+**0.13.x → 1.0.x:** The `data` directory structures are incompatible; do not copy the directory directly. Import data with the LOAD tool. The default RPC address changed from `0.0.0.0` to `127.0.0.1`, so update clients accordingly. Identifier rules were tightened: without backticks, identifiers may contain only letters, digits, underscores, and Chinese characters. Purely numeric identifiers or identifiers containing other special characters must be enclosed in backticks (this rule continues from 1.0 onward; see [Identifiers in the v1.3.x user manual](https://iotdb.apache.org/UserGuide/V1.3.x/Reference/Syntax-Rule.html)). UDFs must be updated to the new API and recompiled.
+
+**0.12.x and earlier:** The program upgrades data files automatically. The message `All files upgraded successfully!` in the log indicates completion; do not run `delete` before it completes. Upgrading directly from 0.9 or earlier to 0.12 is unsupported; upgrade to 0.10 first. For 0.12 → 0.13, run `SET SYSTEM TO READONLY` in the 0.12 CLI to stop writes and back up the WAL and `mlog`. After startup, confirm that `iotdb_version` in `data/system/schema/system.properties` is `0.13.x`.
+
+### Notes
+
+- `lib` and `sbin` must always be replaced. Whether `conf` and `tools` must also be replaced depends on the target package's directory structure; do not decide based on the version number alone.
+
+- Merge configuration settings individually. Do not overwrite the entire directory with either the new or old configuration.
+
+- Do not follow outdated instructions to copy `iotdb-common.sh` from the new `conf` directory to the old one. The script is under `sbin/`, and startup scripts load it from there; it is not in the root of `conf`.
+
+- Rollback requires restoring the pre-upgrade backup. Do not start an old version with a data directory that has been written by a new version.
+
+- On Windows, use the `.bat` files included in the package; since V2.0.4, they are under `sbin\windows\`. Running `.sh` files in Git Bash can fail because of classpath path incompatibilities; this is unrelated to the upgrade.
+
+- Upgrade clusters one node at a time according to the cluster deployment guide. Upgrade ConfigNodes first, then DataNodes, and verify each node before proceeding to the next.
+
+## Environment setup
+
+- **JDK:** JDK 17 is required since V2.0.11. JDK 8 or 11 can generally be used with 1.3.x.
+
+- **Installation path:** Avoid spaces and Chinese characters. Use hostnames for internal addresses and configure their mappings in `/etc/hosts`.
+
+- **System parameter:** Set `somaxconn` to 65535 to reduce connection resets under high load.
+
+```bash
+# Linux
+sudo sysctl -w net.core.somaxconn=65535
+# FreeBSD / Darwin
+sudo sysctl -w kern.ipc.somaxconn=65535
 ```
 
-##### The issues of using quotation marks inside node names
+## Verify hashes and signatures
 
-In previous versions of syntax conventions, when single quotes ' and double quotes " are used in path node names, they need to be escaped with a backslash \, and the backslashes will be stored as part of the path node name. Other identifiers do not have this restriction, causing inconsistency.
+Release packages provide `.sha512` and `.asc` files. Follow the [Apache signature verification guide](https://www.apache.org/info/verification.html) and use the [IoTDB KEYS](https://downloads.apache.org/iotdb/KEYS) to verify them.
 
-```sql
-# Create time series root.sg.\"a
-create timeseries root.sg.`\"a` with datatype=TEXT,encoding=PLAIN;
-
-# Query time series root.sg.\"a
-select `\"a` from root.sg;
-+-----------------------------+-----------+
-|                         Time|root.sg.\"a|
-+-----------------------------+-----------+
-|1970-01-01T08:00:00.004+08:00|       test|
-+-----------------------------+-----------+
+```bash
+sha512sum apache-iotdb-<version>-all-bin.zip
 ```
 
-**In the 1.0 syntax convention, special path node names are uniformly referenced with backquotes.** When single and double quotes are used in path node names, there is no need to add backslashes to escape, and backquotes need to be double-written. For details, please refer to the relevant chapters of the new syntax conventions.
+If the hash does not match, download the package again.
 
-#### Issues related to session API
+## Related links
 
-##### Session API syntax restrictions
-
-In version 0.13, the restrictions on using path nodes in non-SQL interfaces are as follows:
-
-- The node names in path or path prefix as parameter:
-  - The node names which should be escaped by backticks (`) in the SQL statement, and escaping is not required here.
-  - The node names enclosed in single or double quotes still need to be enclosed in single or double quotes and must be escaped for JAVA strings.
-  - For the `checkTimeseriesExists` interface, since the IoTDB-SQL interface is called internally, the time-series pathname must be consistent with the SQL syntax conventions and be escaped for JAVA strings.
-
-**In version 1.0, restrictions on using path nodes in non-SQL interfaces were enhanced:**
-
-- **The node names in path or path prefix as parameter: The node names which should be escaped by backticks (`) in the SQL statement, escaping is required here.**
-- **Code example for syntax convention could be found at:** `example/session/src/main/java/org/apache/iotdb/SyntaxConventionRelatedExample.java`
-
-##### Inconsistent handling of string escaping between SQL and Session interfaces
-
-**In previous releases, there was an inconsistency between the SQL and Session interfaces when using strings.** For example, when using SQL to insert Text type data, the string will be unescaped, but not when using the Session interface, which is inconsistent. **In the new syntax convention, we do not unescape the strings. What you store is what will be obtained when querying (for the rules of using single and double quotation marks inside strings, please refer to this document for string literal chapter).**
-
-The following are examples of inconsistencies in the old syntax conventions:
-
-Use Session's insertRecord method to insert data into the time series root.sg.a
-
-```Java
-// session insert
-String deviceId = "root.sg";
-List<String> measurements = new ArrayList<>();
-measurements.add("a");
-String[] values = new String[]{"\\\\", "\\t", "\\\"", "\\u96d5"};
-for(int i = 0; i <= values.length; i++){
-  List<String> valueList = new ArrayList<>();
-  valueList.add(values[i]);
-  session.insertRecord(deviceId, i + 1, measurements, valueList);
-  }
-```
-
-Query the data of root.sg.a, you can see that there is no unescaping:
-
-```
-// query result
-+-----------------------------+---------+
-|                         Time|root.sg.a|
-+-----------------------------+---------+
-|1970-01-01T08:00:00.001+08:00|       \\|
-|1970-01-01T08:00:00.002+08:00|       \t|
-|1970-01-01T08:00:00.003+08:00|       \"|
-|1970-01-01T08:00:00.004+08:00|   \u96d5|
-+-----------------------------+---------+
-```
-
-Instead use SQL to insert data into root.sg.a:
-
-```sql
-# SQL insert
-insert into root.sg(time, a) values(1, "\\")
-insert into root.sg(time, a) values(2, "\t")
-insert into root.sg(time, a) values(3, "\"")
-insert into root.sg(time, a) values(4, "\u96d5")
-```
-
-Query the data of root.sg.a, you can see that the string is unescaped:
-
-```
-// query result
-+-----------------------------+---------+
-|                         Time|root.sg.a|
-+-----------------------------+---------+
-|1970-01-01T08:00:00.001+08:00|        \|
-|1970-01-01T08:00:00.002+08:00|         |
-|1970-01-01T08:00:00.003+08:00|        "|
-|1970-01-01T08:00:00.004+08:00|       雕|
-+-----------------------------+---------+
-```
-
-## How to Upgrade
-
-- How to upgrade a minor version (e.g., from v0.12.3 to v0.12.5)?
-
-  - versions which have the same major version are compatible.
-  - Just download and unzip the new version. Then modify the configuration files to keep consistent
-    with what you set in the old version.
-  - stop the old version instance, and start the new one.
-
-- How to upgrade from v0.12.x to v0.13.x?
-
-  - The data format (i.e., TsFile data) of v0.12.x and v0.13.x are compatible, but the WAL file is
-    incompatible. So, you can follow the steps:
-  - **<span style="color:red"> Execute `SET SYSTEM TO READONLY` command in CLI. </span>**
-  - **<span style="color:red"> Stop writing new data.</span>**
-  - Execute `flush` command to close all TsFiles.
-  - We recommend to back up all data files before upgrading for rolling back.
-  - Just download, unzip v0.13.x.zip, and modify conf/iotdb-engine.properties, **<span style="color:red"> especially the unchangeable configurations like timestamp precision</span>**. Let all the
-    directories point to the data folder set in v0.12.x (or the backup folder). You can also modify
-    other settings if you want.
-  - Stop IoTDB v0.12.x instance, and then start v0.13.x.
-  - **<span style="color:red">After the steps above, please make sure the `iotdb_version` in `data/system/schema/system.properties` file is `0.13.x`.
-    If not, please change it to `0.13.x` manually.</span>**
-  - **NOTICE: V0.13 changes many settings in conf/iotdb-engine.properties, so do not use v0.12's
-    configuration file directly.**
-  - **In 0.13, the SQL syntax has been changed. The identifiers not enclosed in backquotes can only contain the following characters, otherwise they need to be enclosed in backquotes.**
-    - **\[0-9 a-z A-Z _ : @ # $ { }] (letters, digits, some special characters)**
-    - **\['\u2E80'..'\u9FFF'] (UNICODE Chinese characters)**
-  - **In 0.13, if the path node name in the `SELECT` clause consists of pure numbers, it needs to be enclosed in backquotes to distinguish it from the constant in the expression. For example, in the statement "select 123 + \`123\` from root.sg", the former 123 represents a constant, and the latter \`123\` will be spliced with root.sg, indicating the path root.sg.\`123\`.**
-
-- How to upgrade from v0.11.x or v0.10.x to v0.12.x?
-
-  - Upgrading from v0.11 or v0.10 to v0.12 is similar as v0.9 to v0.10. The upgrade tool will rewrite the data files automatically.
-  - **<span style="color:red">Stop writing new data.</span>**
-  - Call `flush` command using sbin/start-cli.sh in original version to close all TsFiles.
-  - We recommend to backup the data file (also the wal files and mlog.txt) before upgrading for rolling back.
-  - Just download, unzip v0.12.x.zip, and modify conf/iotdb-engine.proeprties to let all the
-    directories point to the folders set in previous version (or the backup folder).
-    You can also modify other settings if you want. Any other config changes in v0.11 should be moved to v0.12.
-  - Stop IoTDB v0.11 or v0.10 instance, and start v0.12.x, then the IoTDB will upgrade data file format automatically. It is ok to read and write data when the upgrading process works.
-  - After a log `All files upgraded successfully!` printed, the upgrading completes.
-  - **NOTICE 1: V0.12 changes many settings in conf/iotdb-engine.properties, so do not use previous
-    configuration file directly.**
-  - **NOTICE 2: V0.12 doesn't support upgrade from v0.9 or lower version, please upgrade to v0.10 first if needed.**
-  - **NOTICE 3: We don't recommend deleting data before the upgrading finished. The deletion will fail if you try to delete data in the database with upgrading files.**
-
-- How to upgrade from v0.10.x to v0.11.x?
-
-  - The data format (i.e., TsFile data) of v0.10.x and v0.11 are compatible, but the WAL file is
-    incompatible. So, you can follow the steps:
-  - **<span style="color:red">Stop writing new data.</span>**
-  - Call `flush` command using `sbin/start-cli.sh` in v0.10.x to close all TsFiles.
-  - We recommend to backup the wal files and mlog.txt before upgrading for rolling back.
-  - Just download, unzip v0.11.x.zip, and modify conf/iotdb-engine.properties to let all the
-    directories point to the data folder set in v0.10.x (or the backup folder). You can also modify
-    other settings if you want.
-  - Stop IoTDB v0.10.x instance, and start v0.11.x, then the IoTDB will upgrade data file format
-    automatically.
-  - **NOTICE: V0.11 changes many settings in conf/iotdb-engine.properties, so do not use v0.10's
-    configuration file directly.**
-
-- How to upgrade from v0.9.x to v0.10.x?
-
-  - Upgrading from v0.9 to v0.10 is more complex than v0.8 to v0.9.
-  - **<span style="color:red">Stop writing new data.</span>**
-  - Call `flush` command using sbin/start-client.sh in v0.9 to close all TsFiles.
-  - We recommend to backup the data file (also the wal files and mlog.txt) before upgrading for rolling back.
-  - Just download, unzip v0.10.x.zip, and modify conf/iotdb-engine.proeprties to let all the
-    directories point to the folders set in v0.9.x (or the backup folder).
-    You can also modify other settings if you want.
-  - Stop IoTDB v0.9 instance, and start v0.10.x, then the IoTDB will upgrade data file format automatically.
-
-- How to upgrade from 0.8.x to v0.9.x?
-  - We recommend to backup the data file (also the wal files and mlog.txt) before upgrading for rolling back.
-  - Just download, unzip v0.9.x.zip, and modify conf/iotdb-engine.properties to let all the
-    directories point to the folders set in v0.8.x (or the backup folder).
-    You can also modify other settings if you want.
-  - Stop IoTDB v0.8 instance, and start v0.9.x, then the IoTDB will upgrade data file format automatically.
-
-​
-
-# All releases
-
-Find all releases in the [Archive repository](https://archive.apache.org/dist/iotdb/).
-
-# Verifying Hashes and Signatures
-
-Along with our releases, we also provide sha512 hashes in `*.sha512` files and cryptographic signatures in `*.asc` files. The Apache Software Foundation has an extensive tutorial to [verify hashes and signatures](http://www.apache.org/info/verification.html)which you can follow by using any of these release-signing [KEYS](https://downloads.apache.org/iotdb/KEYS).
+[User manual v2.0.x](https://iotdb.apache.org/UserGuide/latest-Table/QuickStart/QuickStart_apache.html) · [Package structure](https://iotdb.apache.org/UserGuide/latest-Table/Deployment-and-Maintenance/IoTDB-Package_apache.html) · [Standalone deployment](https://iotdb.apache.org/UserGuide/latest-Table/Deployment-and-Maintenance/Stand-Alone-Deployment_apache.html) · [Cluster deployment](https://iotdb.apache.org/UserGuide/latest-Table/Deployment-and-Maintenance/Cluster-Deployment_apache.html) · [Release history](https://iotdb.apache.org/UserGuide/latest-Table/IoTDB-Introduction/Release-history_apache.html)
