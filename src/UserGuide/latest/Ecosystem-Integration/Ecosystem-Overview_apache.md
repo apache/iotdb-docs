@@ -48,5 +48,6 @@ The following documentation will help you quickly and comprehensively understand
     - DataEase [DataEase](./DataEase.md)
 - SQL Development
     - DBeaver [DBeaver](./DBeaver.md)
+    - CloudDM [CloudDM](./CloudDM.md)
 - IoT Platform
     - Thingsboard [Thingsboard](./Thingsboard.md)
