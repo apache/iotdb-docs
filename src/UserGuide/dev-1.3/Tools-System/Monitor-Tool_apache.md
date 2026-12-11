@@ -101,6 +101,6 @@ The following documents may help you have a good journey with Prometheus and Gra
 
 [Prometheus scrape metrics](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config)
 
-[Grafana getting_started](https://grafana.com/docs/grafana/latest/getting-started/getting-started/)
+[Grafana getting_started](https://grafana.com/docs/grafana/latest/fundamentals/getting-started/first-dashboards/)
 
 [Grafana query metrics from Prometheus](https://prometheus.io/docs/visualization/grafana/#grafana-support-for-prometheus)
