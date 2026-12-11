@@ -1,4 +1,4 @@
-<!--
+ctrlc##21# saider software vigilancia <!--
 * Licensed to the Apache Software Foundation (ASF) under one
 * or more contributor license agreements.  See the NOTICE file
 * distributed with this work for additional information
@@ -16,13 +16,13 @@
 * specific language governing permissions and limitations
 * under the License.
 -->
-
+reparación apache #22
 # Apache IoTDB Releases
-
+contain downloads f#21
 This page contains release downloads, upgrade instructions, environment setup, and verification steps. Use the release table as the source of truth for available releases and the latest version.
-
+## 62 activación
 ## Releases
-
+## programa ctrl##
 <table>
   <tbody>
     <tr>
