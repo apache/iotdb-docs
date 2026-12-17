@@ -53,12 +53,14 @@ IoTDB 支持两种方式进行数据导出：
 | -pfn         | --prefix\_file\_name   | 指定导出文件的名称。例如：abc,生成的文件是abc\_0.tsfile、abc\_1.tsfile | 否           | dump\_0.tsfile                                                            |
 | -q           | --query                | 要执行的查询语句。自 V2.0.8 起，SQL 语句中的分号将被自动移除，查询执行保持正常。    | 否           | 无                                                                         |
 | -timeout     | --query\_timeout       | 会话查询的超时时间(ms)                                     | 否           | `-1`(V2.0.8 之前)<br>`Long.MAX_VALUE`(V2.0.8 及之后)<br>范围：`-1~Long.MAX_VALUE` |
+| -l            | --export_data_log      | 进度日志文件路径。自 V2.0.13 起支持，省略时在目标目录生成默认日志。最终状态 `SUCCESS` 表示成功；`FAILED` 表示失败，可结合日志和退出码排查；`CANCELLED` 表示任务被 `Ctrl+C` 中断。 | 否 | `<target>/log_export_data_yyyyMMddHHmmss.log` |
 | -help        | --help                 | 显示帮助信息                                                    | 否           |                                                                           |
 | -usessl      | --use_ssl              | 使用 SSL 协议，自 V2.0.10 起支持                        | 否      | -                                    |
 | -ts          | --trust_store          | 信任库。支持隐藏输入，自 V2.0.10 起支持                       | 否      | -                                    |
 | -tpw         | --trust_store_password | 信任库密码。支持隐藏输入，自 V2.0.10 起支持                     | 否        | -                                    |
 
 `-h` 和 `-p` 分别接收 host 和 port，因此 IPv6 host 使用裸地址，例如 `-h DN_IPV6_ADDRESS -p 6667`。`DN_IPV6_ADDRESS` 是目标 DataNode 的地址占位符，运行前须替换为实际可达的裸 IPv6；不要把带方括号的地址作为 `-h` 的值。启用 SSL 时，继续使用本页现有的 `-usessl`、`-ts` 和 `-tpw` 参数；服务端证书 SAN 必须包含实际访问的裸 IPv6 地址。
+
 
 ### 2.2 CSV 格式
 
@@ -97,7 +99,8 @@ IoTDB 支持两种方式进行数据导出：
 
 ```Shell
 # 正确示例
-> export-data.sh -ft csv -sql_dialect table -t /path/export/dir -db database1 -q "select * from table1"
+> export-data.sh -ft csv -sql_dialect table -t /path/export/dir -db database1 -q "select * from table1" -export_data_log /path/export/dir/progress.log
+> tail -f /path/export/dir/progress.log
 
 # 异常示例
 > export-data.sh -ft csv -sql_dialect table -t /path/export/dir -q "select * from table1"
@@ -188,7 +191,7 @@ Parse error: Missing required option: db
 
 ## 3. Copy SQL
 
-> **注意：该功能自 V2.0.11 版本起支持。**
+> **注意：该功能自 V2.0.11 版本起支持。自 V2.0.13 起，将结果导出到自定义路径前，需先配置 `copy_to_allowed_export_dirs`。**
 
 ### 3.1 运行命令
 
@@ -238,7 +241,11 @@ copyToStatementOption
 
 * 对于文件生成位置：
   * 如果指定的是文件名，生成的 TsFile 保存在客户端直连的 DataNode 的 `${dn_data_dirs}/copy_to` 下，配置多个目录时，按照配置项 `dn_multi_dir_strategy` 的策略生成；
-  * 如果指定的是一个路径，则放在指定的路径下。
+  * 如果指定的是一个路径，则放在指定的路径下。自 V2.0.13 起，该路径必须位于 `copy_to_allowed_export_dirs` 指定目录或其子目录内，否则报错。
+
+|配置项|说明|类型|默认值|生效方式|
+|---|---|---|---|---|
+|`copy_to_allowed_export_dirs`|`COPY ... TO` 语句的导出目录白名单，多个目录以英文逗号分隔。仅限制包含路径的导出目标，目标必须等于白名单目录或位于其子目录下；纯文件名不受限制，仍写入 `${dn_data_dirs}/copy_to`。自 V2.0.13 起支持|String|空|热加载|
 * 执行过程中可能出现的异常：
   * 按照给定的 schema 写入 TsFile，存在乱序时间戳时报错
   * 非法文件名或目标文件已存在时报错

@@ -41,6 +41,10 @@
 | -t       | --target                | 指定输出文件的目标文件夹，如果路径不存在新建文件夹                          | √           |                                                                           |
 | -pfn     | --prefix\_file\_name    | 指定导出文件的名称。例如：abc,生成的文件是abc\_0.tsfile、abc\_1.tsfile | 否           | dump\_0.tsfile                                                            |
 | -q       | --query                 | 要执行的查询语句。自 V2.0.8 起，SQL 语句中的分号将被自动移除，查询执行保持正常。     | 否           | 无                                                                         |
+| -mf      | --measurement_file      | UTF-8 测点文件路径，每行填写一个树模型测点路径或路径匹配模式。自 V2.0.13 起支持。 | 否           | 无                                                                         |
+| -start_time | --start_time          | 测点文件导出时包含边界的起始时间。自 V2.0.13 起支持。 | 否           | 不限制起始时间 |
+| -end_time | --end_time             | 测点文件导出时包含边界的结束时间。自 V2.0.13 起支持。 | 否           | 不限制结束时间 |
+| -l       | --export_data_log       | 进度日志文件路径。自 V2.0.13 起支持，省略时在目标目录生成默认日志。 | 否           | `<target>/log_export_data_yyyyMMddHHmmss.log` |
 | -timeout | --query\_timeout        | 会话查询的超时时间(ms)                                      | 否           | `-1`(V2.0.8 之前)<br>`Long.MAX_VALUE`(V2.0.8 及之后)<br>范围：`-1~Long.MAX_VALUE` |
 | -help    | --help                  | 显示帮助信息                                             | 否           |                                                                           |
 | -usessl  | --use_ssl               | 使用 SSL 协议，自 V2.0.10 起支持                        | 否      | -                                    |
@@ -48,6 +52,19 @@
 | -tpw     | --trust_store_password  | 信任库密码。支持隐藏输入，自 V2.0.10 起支持                     | 否        | -                                    |
 
 `-h` 和 `-p` 分别接收 host 和 port，因此 IPv6 host 使用裸地址，例如 `-h DN_IPV6_ADDRESS -p 6667`。`DN_IPV6_ADDRESS` 是目标 DataNode 的地址占位符，运行前须替换为实际可达的裸 IPv6；不要把带方括号的地址作为 `-h` 的值。启用 SSL 时，继续使用本页现有的 `-usessl`、`-ts` 和 `-tpw` 参数；服务端证书 SAN 必须包含实际访问的裸 IPv6 地址。
+
+自 V2.0.13 起，树模型支持通过 `-measurement_file` 按测点清单批量导出 CSV、SQL 或 TsFile：
+
+- **测点文件格式**
+  - 使用 UTF-8 编码，每行填写一个以 `root.` 开头的完整测点路径或路径匹配模式。
+  - `-measurement_file` 与 `-q` 不能同时指定。
+- **时间范围**
+  - 使用 `-start_time` 和 `-end_time` 指定包含边界的时间范围，时间值使用数据库支持的格式。
+  - 仅指定开始时间时增加 `time >= start_time` 条件；仅指定结束时间时增加 `time <= end_time` 条件；两者均省略时不增加时间条件。
+- **进度日志**
+  - 使用 `-export_data_log`（简写 `-l`）指定日志文件；省略时在目标目录生成默认日志。
+  - 日志为一行一个 JSON 事件，可使用 `tail -f <log_file>` 实时查看。长任务约每 2 秒刷新一次进度。
+  - 最终状态 `SUCCESS` 表示成功，`FAILED` 表示失败，可结合日志和退出码排查；`CANCELLED` 表示任务被 `Ctrl+C` 中断。
 
 ### 2.2 Csv 格式
 
@@ -81,6 +98,8 @@
 
 #### 2.2.3 运行示例：
 
+
+
 ```Shell
 # 正确示例
 > tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root -t /path/export/dir 
@@ -90,6 +109,12 @@
 # 异常示例
 > tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root
 Parse error: Missing required option: t 
+
+# 按测点文件导出 CSV，并记录进度
+> tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root -t ./export/csv \
+              -measurement_file ./points.txt -start_time 3 -end_time 4 \
+              -export_data_log ./export/csv/progress.log
+> tail -f ./export/csv/progress.log
 ```
 
 ### 2.3 Sql 格式
