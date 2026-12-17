@@ -306,7 +306,7 @@ ALTER TABLE table1 SET PROPERTIES need_last_cache=false;
 
 ### 2.6 删除表
 
-用于删除表。
+用于删除普通表及其数据。
 
 **语法：**
 
@@ -314,8 +314,43 @@ ALTER TABLE table1 SET PROPERTIES need_last_cache=false;
 DROP TABLE (IF EXISTS)? <TABLE_NAME>;
 ```
 
-**示例:**
+**说明：**
+
+1. 自 V2.0.13 起，普通表的 `DROP TABLE` 默认异步执行。语句返回成功后，删除任务可能仍在后台执行；返回成功不代表删除已经完成。
+2. 可查询只读系统视图 `information_schema.drop_table_procedures` 查看任务状态。删除语句本身不显示任务 ID；请按数据库名和表名查询，并从结果中读取 `procedure_id`。同一表有历史任务时，查看最新任务记录。
+3. `state = 'RUNNABLE'` 表示任务尚未完成；只有 `state = 'SUCCESS'` 才表示删除成功。应在确认任务成功后，再创建同名表或执行依赖删除完成的操作。查询语句及字段说明见[系统表](../Reference/System-Tables_apache.md)。
+4. 使用 `DROP TABLE IF EXISTS` 且目标表不存在时，语句成功但不会创建删除任务记录。
+
+**示例：**
+
+以下示例假定普通表 `database1.table1` 已存在：
 
 ```SQL
-DROP TABLE table1;
+IoTDB> drop table database1.table1
+
+Msg: The statement is executed successfully.Table deletion task 261 has been submitted for asynchronous execution. Query information_schema.drop_table_procedures to check its progress.
 ```
+
+查询该表的删除任务，并按 `procedure_id` 降序查看最新记录：
+
+```SQL
+SELECT database, table_name, procedure_id,
+       state, progress, error_message,
+       written_mod_file_count, remaining_mod_file_count
+FROM information_schema.drop_table_procedures
+WHERE database = 'database1'
+  AND table_name = 'table1'
+ORDER BY procedure_id DESC;
+```
+
+任务执行中的查询结果示例：
+
+```Shell
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database  | table_name | procedure_id | state    | progress    | error_message | written_mod_file_count | remaining_mod_file_count |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database1 | table1     | 261          | RUNNABLE | DELETE_DATA | null          | 0                      | null                     |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+```
+
+该结果表示任务仍在执行。稍后重新查询时，状态和进度可能已经变化。任务处于 `RUNNABLE` 时，等待后重新执行查询。确认最新任务的 `state = 'SUCCESS'` 后，再创建同名表。查询结果可显示当前删除阶段，例如 `DELETE_DATA`；删除完成后，`state` 和 `progress` 均为 `SUCCESS`。文件计数可能为 `NULL`，表示当前未知或不可用，不应解释为 0。

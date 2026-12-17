@@ -39,36 +39,40 @@ IoTDB> show databases
 +------------------+-------+-----------------------+---------------------+---------------------+
 
 IoTDB> show tables from information_schema
-+-----------------------+-------+
-|              TableName|TTL(ms)|
-+-----------------------+-------+
-|                columns|    INF|
-|           config_nodes|    INF|
-|         configurations|    INF|
-|            connections|    INF|
-|        current_queries|    INF|
-|             data_nodes|    INF|
-|              databases|    INF|
-|              functions|    INF|
-|               keywords|    INF|
-|                  nodes|    INF|
-|           pipe_plugins|    INF|
-|                  pipes|    INF|
-|                queries|    INF|
-|queries_costs_histogram|    INF|
-|                regions|    INF|
-|               services|    INF|
-|          subscriptions|    INF|
-|       table_disk_usage|    INF|
-|                 tables|    INF|
-|                 topics|    INF|
-|                  views|    INF|
-+-----------------------+-------+
++----------------------------+-------+
+|                   TableName|TTL(ms)|
++----------------------------+-------+
+|                      columns|    INF|
+|                 config_nodes|    INF|
+|               configurations|    INF|
+|                  connections|    INF|
+|              current_queries|    INF|
+|                   data_nodes|    INF|
+|                    databases|    INF|
+|drop_table_column_procedures|    INF|
+|       drop_table_procedures|    INF|
+|                    functions|    INF|
+|                     keywords|    INF|
+|                        nodes|    INF|
+|                   pipe_memory|    INF|
+|                 pipe_plugins|    INF|
+|                        pipes|    INF|
+|                      queries|    INF|
+|      queries_costs_histogram|    INF|
+|                    receivers|    INF|
+|                      regions|    INF|
+|                     services|    INF|
+|                 subscriptions|    INF|
+|              table_disk_usage|    INF|
+|                       tables|    INF|
+|                       topics|    INF|
+|                        views|    INF|
++----------------------------+-------+
 ```
 
 ## 2. System Tables
 
-* ​**Names**​: `DATABASES`, `TABLES`, `REGIONS`, `QUERIES`, `COLUMNS`, `PIPES`, `PIPE_PLUGINS`, `SUBSCRIPTION`, `TOPICS`, `VIEWS`, `MODELS`, `FUNCTIONS`, `CONFIGURATIONS`, `KEYWORDS`, `NODES`, `CONFIG_NODES`, `DATA_NODES` , `CONNECTIONS`, `CURRENT_QUERIES`, `QUERIES_COSTS_HISTOGRAM`, `SERVICES`, `TABLE_DISK_USAGE` (detailed descriptions in later sections)
+* ​**Names**​: `DATABASES`, `TABLES`, `REGIONS`, `QUERIES`, `COLUMNS`, `PIPES`, `PIPE_PLUGINS`, `SUBSCRIPTION`, `TOPICS`, `VIEWS`, `MODELS`, `FUNCTIONS`, `CONFIGURATIONS`, `KEYWORDS`, `NODES`, `CONFIG_NODES`, `DATA_NODES` , `CONNECTIONS`, `CURRENT_QUERIES`, `QUERIES_COSTS_HISTOGRAM`, `RECEIVERS`, `SERVICES`, `TABLE_DISK_USAGE`, `DROP_TABLE_PROCEDURES` (detailed descriptions in later sections)
 * ​**Operations**​: Read-only, only supports `SELECT`, `COUNT/SHOW DEVICES`, `DESC`. Any modifications to table structure or content are not allowed and will result in an error: `"The database 'information_schema' can only be queried."  `
 * ​**Column Names**​: System table column names are all lowercase by default and separated by underscores (`_`).
 
@@ -696,7 +700,49 @@ IoTDB> select * from information_schema.queries_costs_histogram limit 10
 +------+----+-----------+
 ```
 
-### 2.21 SERVICES
+### 2.21 RECEIVERS
+
+> This system table is available starting from V2.0.13.
+
+* Shows active sender connections when the current cluster acts as a Pipe receiver. Its query scope is the same as `SHOW RECEIVERS`.
+* Only currently active connections are included. Disconnected historical connections are not shown.
+* Table structure:
+
+| Column Name | Data Type | Column Type | Description |
+|---|---|---|---|
+| `receiver_node_type` | STRING | TAG | Receiver node type: `DataNode` or `ConfigNode`. |
+| `receiver_node_id` | INT32 | TAG | Receiver node ID; `null` when unavailable. |
+| `protocol` | STRING | TAG | Receiver protocol: `thrift`, `air_gap`, or `writeback`. |
+| `sender_cluster_id` | STRING | TAG | Sender cluster ID; `Unknown` when unavailable. |
+| `sender_address` | STRING | TAG | Sender IP address observed by the receiver. |
+| `user_name` | STRING | TAG | Authenticated user used to establish the connection. |
+| `sender_ports` | STRING | ATTRIBUTE | Comma-separated source ports visible on active connections; `Unknown` when unavailable. |
+| `connection_count` | INT32 | ATTRIBUTE | Number of active connections. |
+| `pipe_count` | INT32 | ATTRIBUTE | Number of associated Pipes. |
+| `pipe_ids` | STRING | ATTRIBUTE | Associated Pipe names and creation times in `pipe_name@creation_time` format, separated by semicolons; `Unknown` when unavailable. |
+| `last_handshake_time` | TIMESTAMP | ATTRIBUTE | Time of the most recent successful handshake; `null` if none. |
+| `last_transfer_time` | TIMESTAMP | ATTRIBUTE | Time of the most recent valid data, file, or configuration transfer request; `null` if none. |
+
+* `sender_ports` are sorted numerically and separated by commas. `pipe_ids` are sorted as strings and separated by semicolons.
+
+* Query example:
+
+```SQL
+SELECT * FROM information_schema.receivers;
+```
+
+* Query result example:
+
+```Shell
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+| receiver_node_type | receiver_node_id | protocol | sender_cluster_id | sender_address | user_name | sender_ports      | connection_count | pipe_count | pipe_ids | last_handshake_time           | last_transfer_time            |
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+| DataNode           | 1                | thrift   | <cluster-id>      | 127.0.0.1      | <user>    | 49784,49785,49786 | 3                | 0          | Unknown  | 2026-11-19 16:32:51.531+08:00 | 2026-11-19 16:32:53.390+08:00 |
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+Total line number = 1
+```
+
+### 2.22 SERVICES
 
 > This system table is available starting from version V 2.0.8
 
@@ -722,7 +768,7 @@ IoTDB> SELECT * FROM information_schema.services
 +------------+-----------+---------+
 ```
 
-### 2.22 TABLE_DISK_USAGE
+### 2.23 TABLE_DISK_USAGE
 > This system table is available since version V2.0.10
 
 Used to display the disk space usage of specified tables (excluding views), including the size of ChunkGroups and the size of Metadata.
@@ -796,6 +842,47 @@ select * from information_schema.table_disk_usage where region_id = 4 and table_
 +---------+----------+-----------+---------+--------------+-------------+
 ```
 
+
+### 2.24 DROP_TABLE_PROCEDURES
+
+> This system table is available starting from V2.0.13.
+
+`information_schema.drop_table_procedures` shows deletion tasks for ordinary tables.
+
+| Column Name | Data Type | Column Type | Description |
+|---|---|---|---|
+| `database` | STRING | TAG | Database containing the deleted table. |
+| `table_name` | STRING | TAG | Deleted table name. |
+| `procedure_id` | INT64 | ATTRIBUTE | Deletion task ID. |
+| `state` | STRING | ATTRIBUTE | Overall task state. |
+| `progress` | STRING | ATTRIBUTE | Current processing phase or final result; not a percentage. |
+| `error_message` | STRING | ATTRIBUTE | Task error; `NULL` when no error is recorded. |
+| `written_mod_file_count` | INT64 | ATTRIBUTE | Number of mod files written; may be `NULL`. |
+| `remaining_mod_file_count` | INT64 | ATTRIBUTE | Number of mod files remaining; may be `NULL`. |
+
+Query deletion tasks for a table:
+
+```SQL
+SELECT database, table_name, procedure_id,
+       state, progress, error_message,
+       written_mod_file_count, remaining_mod_file_count
+FROM information_schema.drop_table_procedures
+WHERE database = 'database1'
+  AND table_name = 'table1'
+ORDER BY procedure_id DESC;
+```
+
+Example result while the task is running:
+
+```Shell
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database  | table_name | procedure_id | state    | progress    | error_message | written_mod_file_count | remaining_mod_file_count |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database1 | table1     | 57           | RUNNABLE | DELETE_DATA | NULL          | 0                      | NULL                     |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+```
+
+While the task is running, `state` is `RUNNABLE` and `progress` shows the current phase. After deletion is complete, both fields are `SUCCESS`. If a table has historical records, sort by `procedure_id` descending to find the latest task; recreate a table with the same name only after the latest task succeeds. File counts are counts of mod files, not a completion percentage; `NULL` means unknown or unavailable, not zero.
 
 ## 3. Permission Description
 
