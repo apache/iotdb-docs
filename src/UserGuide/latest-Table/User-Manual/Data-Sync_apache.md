@@ -232,7 +232,31 @@ IoTDB> show pipe alldatapipe_realtime
 ```
 
 
-### 2.6 View Task Creation Information
+### 2.6 View Receiver Connections
+
+Starting from V2.0.13, run `SHOW RECEIVERS` on the receiving cluster to view active connections between Pipe senders and receiver nodes, and the Pipes associated with those connections. This helps confirm whether a sender is connected, which receiver node it reached, and which Pipes currently use the connection.
+
+```SQL
+SHOW RECEIVERS;
+```
+
+Result example:
+
+```SQL
+IoTDB> SHOW RECEIVERS;
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+| ReceiverNodeType | ReceiverNodeId | Protocol | SenderClusterId   | SenderAddress | UserName  | SenderPorts       | ConnectionCount | PipeCount | PipeIDs | LastHandshakeTime       | LastTransferTime        |
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+| DataNode         | 1              | thrift   | <cluster-id>      | 127.0.0.1     | <user>    | 49784,49785,49786 | 3               | 0         | Unknown | 2026-11-19 16:32:51.531 | 2026-11-19 16:32:53.131 |
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+Total line number = 1
+```
+
+Each row is a receiver-node view aggregated by sender. The columns include receiver node type and ID, protocol, sender cluster ID and address, authenticated user name, observable sender ports, active connection count, associated Pipe count and IDs, and the last successful handshake and transfer times. `PipeIDs` lists Pipe names and creation times in the form `pipe_name@creation_time`; multiple Pipes are separated by semicolons. Unavailable values may appear as `Unknown`. Passwords are not returned.
+
+The result contains active connections only and does not provide history for disconnected connections. During a rolling upgrade, `PipeIDs` may show `Unknown` if the sender has not provided Pipe association information. This alone does not indicate a synchronization failure; check `SHOW PIPES` on the sender and the receiver status as well.
+
+### 2.7 View Task Creation Information
 
 Use this statement to obtain the creation statement for a specified synchronization task. This feature is supported since V2.0.12.
 
@@ -275,7 +299,7 @@ Result:
 +--------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 ```
 
-### 2.7 Modify a Task
+### 2.8 Modify a Task
 
 The `ALTER PIPE` statement dynamically updates an existing PIPE and supports modifying or replacing the configuration of source, processor, and sink.
 
@@ -300,7 +324,7 @@ Example:
 ALTER PIPE A2B REPLACE SINK ('sink'='iotdb-thrift-sink', 'node-urls' = '127.0.0.1:6668');
 ```
 
-### 2.8 Synchronization Plugins
+### 2.9 Synchronization Plugins
 
 To make the architecture more flexible and adaptable to different synchronization scenarios, IoTDB supports plugin assembly in the synchronization task framework. The system provides some common pre-installed plugins, and you can also customize `processor` and `sink` plugins and load them into the IoTDB system.
 
@@ -567,6 +591,78 @@ with sink (
 
 For TLS server identity verification over IPv6, the server certificate SAN must contain the actual IPv6 address used by the client as an unbracketed `IP Address`, without a port.
 
+### 3.7 Region-Level Realtime Downgrading
+
+Since V2.0.13, IoTDB supports Pipe region-level realtime downgrading and ordered file transfer through `source.realtime.region-level-downgrading`. The feature is disabled by default and is intended for scenarios where realtime data is complemented through TsFiles or newly generated realtime data is synchronized in file mode.
+
+When multiple files contain different values for the same data point, their transfer order may affect the value retained by the receiver. When enabled, within a single Pipe and DataRegion, related pending files are sent in ascending order of the source-side data-overwrite priority. The system determines this priority; it is not the same as timestamp order or file arrival order.
+
+**Hybrid mode example**
+
+Run the following statement on the source. It synchronizes realtime data created after the Pipe is created. Replace `127.0.0.1:6668` with a reachable data-service address of a destination DataNode.
+
+```SQL
+CREATE PIPE A2B_REALTIME_HYBRID
+WITH SOURCE (
+  'source' = 'iotdb-source',
+  'history.enable' = 'false',
+  'source.realtime.mode' = 'hybrid',
+  'source.realtime.region-level-downgrading' = 'true'
+)
+WITH SINK (
+  'sink' = 'iotdb-thrift-sink',
+  'node-urls' = '127.0.0.1:6668',
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+Set `history.enable` to `false` to exclude historical extraction. This feature does not add file-order guarantees to the historical synchronization phase. Set `source.realtime.region-level-downgrading` to `true` to enable the feature. Set `sink.serialize-by-region` to `true` to preserve send order within a DataRegion, and `sink.realtime-first` to `false` to disable realtime-first delivery. These Source and Sink settings must be used together.
+
+**File mode example**
+
+To always transfer newly generated realtime data as files, use `source.realtime.mode='file'`; the other settings are the same as the Hybrid example. Choose either configuration.
+
+```SQL
+CREATE PIPE A2B_REALTIME_FILE
+WITH SOURCE (
+  'source' = 'iotdb-source',
+  'history.enable' = 'false',
+  'source.realtime.mode' = 'file',
+  'source.realtime.region-level-downgrading' = 'true'
+)
+WITH SINK (
+  'sink' = 'iotdb-thrift-sink',
+  'node-urls' = '127.0.0.1:6668',
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+**Enable the settings on an existing Pipe**
+
+For an existing Pipe using `hybrid`, `file`, or `batch` realtime extraction with the Thrift Sink described above, update both Source and Sink settings:
+
+```SQL
+ALTER PIPE A2B_realtime
+MODIFY SOURCE (
+  'source.realtime.region-level-downgrading' = 'true'
+)
+MODIFY SINK (
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+Replace `A2B_realtime` with the actual Pipe name. If a full synchronization task is split into historical and realtime Pipes, modify the realtime Pipe. `MODIFY` preserves other settings and existing progress; it does not reorder files that have already been sent. Use `SHOW PIPE <PipeId>` to check the effective configuration, state, and exceptions.
+
+**Notes:**
+
+- Ordering is limited to one Pipe and one DataRegion; there is no global order across Pipes or DataRegions.
+- Ordering covers related data already captured by the Source and not yet sent. If a lower-priority file is captured only after a higher-priority file has been sent, the system does not reorder past transfers. Enabling this feature alone therefore does not guarantee that both sides retain the same value for every duplicate timestamp.
+- Custom Processors and Sinks must preserve the order provided by the Source. Downstream reordering can affect the receiver's final overwrite order. This feature does not change the receiver's conflict-resolution rules.
+- Ordered sending may wait for files to become ready or for the current file to finish, increasing synchronization latency. If writes continuously exceed synchronization throughput, files may accumulate or the Pipe may remain downgraded for an extended period. The feature does not set fixed bounds for memory use, backlog size, or recovery time.
+
 ## Reference: Notes
 
 You can adjust the parameters for data synchronization by modifying the IoTDB configuration file (`iotdb-system.properties`), such as the directory for storing synchronized data. The complete configuration is as follows:
@@ -639,6 +735,8 @@ pipe_all_sinks_rate_limit_bytes_per_second=-1
 | source                   | iotdb-source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | String: iotdb-source                                                                                                        | Yes          | -                                                           |
 | inclusion                | Used to specify the range of data to be synchronized in the data synchronization task, including data, schema and auth                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | String:all, data(insert,delete),  schema(database,table,ttl), auth                                                          | No     | data.insert    |
 | inclusion.exclusion      | Used to exclude specific operations from the range specified by inclusion, reducing the amount of data synchronized                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | String:all, data(insert,delete), schema(database,table,ttl), auth                                                           | No     | -              |
+| source.realtime.mode | Realtime data extraction mode. `hybrid`: normally sends realtime writes as Tablets; when TsFile compensation is required, sends the related received files according to region-level downgrading rules, and resumes Tablet transmission after compensation is complete while the latest realtime data remains reliable. `file`: sends newly generated realtime data as files; when region-level realtime downgrading is enabled, orders received files that have not been sent. `batch`: sends newly generated realtime data as files in batches; when region-level realtime downgrading is enabled, orders received files that have not been sent. | String: hybrid / file / batch | No | hybrid |
+| source.realtime.region-level-downgrading | Whether to enable region-level realtime downgrading and ordered file transfer. `true`: in `hybrid` mode, orders received related files when TsFile compensation is required; in `file` or `batch` mode, orders received files that have not been sent. `false`: keeps the existing behavior. Only `true` or `false` is accepted. When enabled, also set `sink.serialize-by-region=true` and `sink.realtime-first=false`. The compatible alias is `extractor.realtime.region-level-downgrading`. Available since V2.0.13. | Boolean: true / false | No | false |
 | mode.strict              | Determines whether to strictly filter data when using the `time`, `path`, `database-name`, or `table-name` parameters:  - **true**: Strict filtering. The system will strictly filter captured data according to the specified conditions, ensuring that only matching data is selected.  - **false**: Non-strict filtering. Some extra data may be included during the selection process to optimize performance and reduce CPU and I/O consumption.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Boolean: true / false                                                                                                       | No           | true                                                        |
 | mode.snapshot            | This parameter determines the data capture mode, affecting the `data` in `inclusion`. Two modes are available:  - **true**: Static data capture. A one-time data snapshot is taken when the pipe starts. Once the snapshot data is fully consumed, the pipe automatically terminates (executing `DROP PIPE` SQL automatically).  - **false**: Dynamic data capture. In addition to capturing snapshot data when the pipe starts, it continuously captures subsequent data changes. The pipe remains active to process the dynamic data stream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Boolean: true / false                                                                                                       | No           | false                                                       |
 | database-name            | When the user connects with `sql_dialect` set to `table`, this parameter can be specified.  Determines the scope of data capture, affecting the `data` in `inclusion`.  Specifies the database name to filter. It can be a specific database name or a Java-style regular expression to match multiple databases. By default, all databases are matched.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | String: Database name or database regular expression pattern string, which can match uncreated or non - existent databases. | No           | ".*"                                                        |
@@ -668,6 +766,17 @@ pipe_all_sinks_rate_limit_bytes_per_second=-1
 | load-tsfile-strategy                        | When synchronizing file data, ​​whether the receiver waits for the local load tsfile operation to complete before responding to the sender​​:<br>​​sync​​: Wait for the local load tsfile operation to complete before returning the response.<br>​​async​​: Do not wait for the local load tsfile operation to complete; return the response immediately.                                                                                                                                                                                                  | String: sync / async                                                             | No       | sync           |
 | format                                      | The payload formats for data transmission include the following options:<br>  - hybrid: The format depends on what is passed from the processor (either tsfile or tablet), and the sink performs no conversion.<br> - tsfile: Data is forcibly converted to tsfile format before transmission. This is suitable for scenarios like data file backup.<br> - tablet: Data is forcibly converted to tsfile format before transmission. This is useful for data synchronization when the sender and receiver have incompatible data types (to minimize errors). | String: hybrid / tsfile / tablet                                                 | No       | hybrid |
 | exception.data.convert-on-type-mismatch     | Whether to enable automatic conversion when data types mismatch on the sink side | Boolean: true / false | No | true |
+
+**Region-level realtime downgrading companion settings**
+
+When `source.realtime.region-level-downgrading=true` is used, explicitly set the following options in `WITH SINK` so the Sink preserves send order within each DataRegion.
+
+|Parameter|Description|Value for this feature|
+|---|---|---|
+|`sink.serialize-by-region`|Preserves send order within a DataRegion and works with the Source-side ordering feature.|`true`|
+|`sink.realtime-first`|Whether realtime data is sent first. Disable realtime-first delivery when using this feature.|`false`|
+
+These options must be used together with the Source setting. Sink ordering options alone do not sort pending files at the Source. See the Region-Level Realtime Downgrading examples for complete configurations.
 
 #### iotdb-thrift-ssl-sink
 

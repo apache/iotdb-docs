@@ -261,7 +261,47 @@ IoTDB> show pipe alldatapipe_realtime
 ```
 
 
-### 2.6 修改任务
+### 2.6 查看接收端连接
+
+自 V2.0.13 版本起，支持在接收数据的集群上执行 `SHOW RECEIVERS`，来查看当前 Pipe 发送端与接收端节点之间的活跃连接，以及这些连接关联的 Pipe。该信息可用于确认发送端是否已接入、连接落在哪个节点，以及连接当前承载的 Pipe。
+
+```SQL
+SHOW RECEIVERS;
+```
+
+返回结果示例：
+
+```SQL
+IoTDB> SHOW RECEIVERS;
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+| ReceiverNodeType | ReceiverNodeId | Protocol | SenderClusterId   | SenderAddress | UserName  | SenderPorts       | ConnectionCount | PipeCount | PipeIDs | LastHandshakeTime       | LastTransferTime        |
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+| DataNode         | 1              | thrift   | <cluster-id>      | 127.0.0.1     | <user>    | 49784,49785,49786 | 3               | 0         | Unknown | 2026-11-19 16:32:51.531 | 2026-11-19 16:32:53.131 |
++------------------+----------------+----------+-------------------+---------------+-----------+-------------------+-----------------+-----------+---------+-------------------------+-------------------------+
+Total line number = 1
+```
+
+每行表示一个接收端节点上、按发送端信息聚合的连接视图。主要列说明如下：
+
+|列名|说明|
+|---|---|
+|`ReceiverNodeType`、`ReceiverNodeId`|接收端节点类型及其集群内节点 ID。|
+|`Protocol`|接收连接使用的协议类型，例如 `thrift`、`air_gap` 或 `writeback`。|
+|`SenderClusterId`|发送端集群标识；如果发送端未提供该信息，可能显示为 `Unknown`。|
+|`SenderAddress`|接收端观测到的发送端 IP 地址。|
+|`UserName`|建立连接时使用的鉴权用户名。结果不包含密码。|
+|`SenderPorts`|当前活跃连接可观测到的发送端源端口，以逗号分隔；端口不可用时可能显示为 `Unknown`。|
+|`ConnectionCount`|该行对应的当前活跃连接数。|
+|`PipeCount`|该行关联的 Pipe 数量。|
+|`PipeIDs`|当前关联的 Pipe 名称及创建时间，格式为 `Pipe名称@创建时间`；多个 Pipe 以分号分隔。关联信息不可用时可能显示为 `Unknown`。|
+|`LastHandshakeTime`|该连接最近一次成功握手的时间。|
+|`LastTransferTime`|接收端最近一次收到有效数据、文件或配置传输请求的时间。|
+
+例如，`PipeIDs` 中的 `pipe_a@2026-05-20 10:00:00.000+08:00` 表示名为 `pipe_a`、创建时间为该时间的 Pipe。
+
+查询结果反映当前活跃连接，不提供已断开连接的历史记录。滚动升级期间，若发送端尚未提供 Pipe 关联信息，`PipeIDs` 可能显示为 `Unknown`；这只表示关联信息暂不可用，不能单独据此判断同步是否失败。可结合发送端的 `SHOW PIPES` 结果和接收端状态继续排查。
+
+### 2.7 修改任务
 
 `ALTER PIPE` 语句用于动态更新已存在的 PIPE，支持修改或替换 source、processor 及 sink 的配置。
 
@@ -286,7 +326,7 @@ ALTER PIPE [IF EXISTS] <PipeId>
 ALTER PIPE A2B REPLACE SINK ('sink'='iotdb-thrift-sink', 'node-urls' = '127.0.0.1:6668');
 ```
 
-### 2.7 同步插件
+### 2.8 同步插件
 
 为了使得整体架构更加灵活以匹配不同的同步场景需求，我们支持在同步任务框架中进行插件组装。系统为您预置了一些常用插件可直接使用，同时您也可以自定义 processor 插件 和 Sink 插件，并加载至 IoTDB 系统进行使用。查看系统中的插件（含自定义与内置插件）可以用以下语句：
 
@@ -560,6 +600,91 @@ with sink (
 
 通过 IPv6 地址进行 TLS 主机身份校验时，目标 DataNode 的服务端证书 SAN 必须包含客户端实际访问的裸 IPv6 `IP Address`，不包含方括号和端口。
 
+### 3.7 区域级实时降级
+
+自 V2.0.13 起，IoTDB 支持通过 `source.realtime.region-level-downgrading` 参数，开启 Pipe 区域级实时降级及有序文件发送。该功能适用于实时数据需要通过 TsFile 补偿，或采用文件模式同步实时新增数据的场景，默认关闭。
+
+当多个文件包含同一数据点的不同值时，文件发送顺序可能影响接收端最终保留的值。开启后，系统在单个 Pipe、单个数据区域（DataRegion）内，按源端查询的数据覆盖优先级从低到高发送相关待发送文件。这里的优先级由系统确定，不等同于数据时间戳或文件到达顺序。
+
+**示例一：Hybrid 模式下开启区域级实时降级**
+
+在源端 IoTDB 上执行以下语句。示例只同步任务创建后的实时新增数据，`127.0.0.1:6668` 为目标端 DataNode 的数据服务地址，使用前请替换为源端可访问的实际地址。如需指定接收端用户及密码，可按 sink 参数说明补充配置。
+
+```SQL
+CREATE PIPE A2B_REALTIME_HYBRID
+WITH SOURCE (
+  'source' = 'iotdb-source',
+  'history.enable' = 'false',
+  'source.realtime.mode' = 'hybrid',
+  'source.realtime.region-level-downgrading' = 'true'
+)
+WITH SINK (
+  'sink' = 'iotdb-thrift-sink',
+  'node-urls' = '127.0.0.1:6668',
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+其中：
+
+- `history.enable`：设置为 `false`，关闭历史数据抽取，仅同步 Pipe 创建后的实时新增数据。本功能不为历史数据同步阶段增加新的文件排序保证。
+- `source.realtime.region-level-downgrading`：设置为 `true`，启用区域级实时降级；未配置或设置为 `false` 时，保持原有实时同步行为。
+- `sink.serialize-by-region`：设置为 `true`，使 Sink 按 DataRegion 保持发送顺序。
+- `sink.realtime-first`：设置为 `false`，关闭实时数据优先发送。该配置需与上述 Source 开关及 Sink 区域级保序配置配套使用。
+
+**示例二：文件模式下开启有序发送**
+
+如果希望实时新增数据始终以文件方式传输，可使用以下配置。该任务与示例一为两种配置方式，按需选择其中一种。
+
+```SQL
+CREATE PIPE A2B_REALTIME_FILE
+WITH SOURCE (
+  'source' = 'iotdb-source',
+  'history.enable' = 'false',
+  'source.realtime.mode' = 'file',
+  'source.realtime.region-level-downgrading' = 'true'
+)
+WITH SINK (
+  'sink' = 'iotdb-thrift-sink',
+  'node-urls' = '127.0.0.1:6668',
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+本示例将实时抽取模式设置为 `file`；其余参数与示例一相同。
+
+**已有任务开启配置**
+
+对于使用 `hybrid`、`file` 或 `batch` 实时抽取模式，且使用上述 Thrift Sink 的已有任务，可以通过 `ALTER PIPE` 同时补充 Source 和 Sink 配置。例如，已有实时任务名为 `A2B_realtime`：
+
+```SQL
+ALTER PIPE A2B_realtime
+MODIFY SOURCE (
+  'source.realtime.region-level-downgrading' = 'true'
+)
+MODIFY SINK (
+  'sink.serialize-by-region' = 'true',
+  'sink.realtime-first' = 'false'
+);
+```
+
+执行前请将 `A2B_realtime` 替换为实际任务名。若全量同步任务已拆分为历史任务和实时任务，应对实际的实时任务执行配置修改。`MODIFY` 保留其他配置和已有处理进度，修改不会回溯调整已发送文件的顺序。
+
+创建或修改后，可使用 `SHOW PIPE <PipeId>` 查看实际任务的 `PipeSource`、`PipeSink`、运行状态及异常信息。例如，查看示例一的任务：
+
+```SQL
+SHOW PIPE A2B_REALTIME_HYBRID;
+```
+
+**注意：**
+
+- 顺序控制的范围为单个 Pipe、单个 DataRegion，不提供跨 Pipe、跨 DataRegion 的全局顺序保证。
+- 排序仅覆盖 Source 已捕获且尚未发送的相关数据。若较低优先级文件在较高优先级文件已发送后才被 Source 接收，系统不会回溯重排。因此，不能仅凭开启本功能就认为所有重复时间戳数据在两端的最终值必然一致。
+- 自定义 Processor 和 Sink 需要保持 Source 给出的先后顺序；下游主动重排时，源端排序不能单独保证接收端的数据覆盖顺序。本功能也不改变接收端已有的冲突处理规则。
+- 有序发送可能等待文件准备就绪或当前文件处理结束，从而增加同步延迟。持续写入速度长期高于同步处理速度时，可能产生文件积压，或长时间处于降级状态；本功能不提供固定的内存占用、积压文件数量或恢复时长上限。
+
 ## 4. 参考：注意事项
 
 可通过修改 IoTDB 配置文件（`iotdb-system.properties`）以调整数据同步的参数，如同步数据存储目录等。完整配置如下：：
@@ -633,6 +758,8 @@ pipe_all_sinks_rate_limit_bytes_per_second=-1
 | source                   | iotdb-source                                                                                                                                                                                                                                                                                                                         | String: iotdb-source                                                   | 必填     | -              |
 | inclusion                | 用于指定数据同步任务中需要同步范围，分为数据、元数据和权限                                                                                                                                                                                                                                                                                                        | String:all, data(insert,delete), schema(database,timeseries,ttl), auth | 选填     | data.insert    |
 | inclusion.exclusion      | 用于从 inclusion 指定的同步范围内排除特定的操作，减少同步的数据量                                                                                                                                                                                                                                                                                               | String:all, data(insert,delete), schema(database,timeseries,ttl), auth | 选填     | 空字符串       |
+| source.realtime.mode | 实时数据抽取模式。`hybrid`：正常通过 Tablet 发送实时写入；需要 TsFile 补偿时，按区域级降级规则发送已接收的相关文件，补偿完成且最新实时数据仍可靠时恢复 Tablet 发送。`file`：实时新增数据通过文件发送；开启区域级实时降级后，对已接收且尚未发送的文件排序。`batch`：按批次通过文件发送实时新增数据；开启区域级实时降级后，对已接收且尚未发送的文件排序。 | String: hybrid / file / batch | 否 | hybrid |
+| source.realtime.region-level-downgrading | 是否开启区域级实时降级及有序文件发送。`true`：在 `hybrid` 模式下，需要 TsFile 补偿时对已接收的相关文件排序；在 `file` 或 `batch` 模式下，对已接收且尚未发送的文件排序。`false`：保持原有行为。仅接受 `true` 或 `false`。开启时需配套设置 `sink.serialize-by-region=true`、`sink.realtime-first=false`。兼容别名为 `extractor.realtime.region-level-downgrading`。自 V2.0.13 起支持。 | Boolean: true / false | 否 | false |
 | mode.strict              | 在使用 time / path / database-name / table-name 参数过滤数据时，是否需要严格按照条件筛选：`true`： 严格筛选。系统将完全按照给定条件过滤筛选被捕获的数据，确保只有符合条件的数据被选中。`false`：非严格筛选。系统在筛选被捕获的数据时可能会包含一些额外的数据，适用于性能敏感的场景，可降低 CPU 和 IO 消耗。                                                                                                                                               | Boolean: true / false                                                  | 否           | true                            |
 | mode.snapshot            | 此参数决定时序数据的捕获方式，影响`inclusion`中的`data`数据。提供两种模式：`true`：静态数据捕获。启动 pipe 时，会进行一次性的数据快照捕获。当快照数据被完全消费后，**pipe 将自动终止（DROP PIPE SQL 会自动执行）**。`false`：动态数据捕获。除了在 pipe 启动时捕获快照数据外，还会持续捕获后续的数据变更。pipe 将持续运行以处理动态数据流。                                                                                                                             | Boolean: true / false                                                  | 否           | false                           |
 | path                     | 当用户连接指定的sql_dialect为tree时可以指定。对于升级上来的用户pipe,默认sql_dialect为tree。此参数决定时序数据的捕获范围,影响 inclusion中的data数据,以及部分序列相关的元数据。当数据的树模型路径能够被path匹配时，数据会被筛选出来进入流处理pipe。<br>  自 V2.0.8 版本起，该参数支持在一个pipe中填写多个精确路径的path , 如 `'path'='root.test.d0,s1,root.test.d0.s2,root.test.d0.s3'`                                                                   | String:IoTDB标准的树路径模式,可以带通配符                                            | 选填     | root.**        |
@@ -664,6 +791,17 @@ pipe_all_sinks_rate_limit_bytes_per_second=-1
 | load-tsfile-strategy                     | 文件同步数据时，接收端请求返回发送端前，是否等待接收端本地的 load tsfile 执行结果返回。<br>sync：等待本地的 load tsfile 执行结果返回；<br>async：不等待本地的 load tsfile 执行结果返回。                                                                                 | String: sync / async                                                       | 选填       | sync     |
 | format                                   | 数据传输的payload格式， 可选项包括：<br>  - hybrid： 取决于 processor 传递过来的格式（tsfile或tablet），sink不做任何转换。<br> - tsfile：强制转换成tsfile发送，可用于数据文件备份等场景。<br> - tablet：强制转换成tsfile发送，可用于发送端/接收端数据类型不完全兼容时的数据同步（以减少报错）。             | String: hybrid / tsfile / tablet                                           | 选填       | hybrid |
 | exception.data.convert-on-type-mismatch  | 接收端类型不同时是否转换                                                                                                                                                                                             | Boolean: true / false                                                      | 选填       | true       |
+
+**区域级实时降级配套配置**
+
+使用 `source.realtime.region-level-downgrading=true` 时，还需在 `WITH SINK` 中显式设置以下参数，使 Sink 保持 DataRegion 内的发送顺序。
+
+|参数|描述|本功能配套配置值|
+|---|---|---|
+|`sink.serialize-by-region`|按 DataRegion 保持发送顺序，与 Source 的区域级有序发送配套使用。|`true`|
+|`sink.realtime-first`|是否优先发送实时数据；使用本功能时关闭实时数据优先发送。|`false`|
+
+上述参数需要与 Source 开关配套配置。仅配置 Sink 顺序参数不能替代 Source 对相关待发送文件的排序。完整配置见“区域级实时降级”使用示例。
 
 #### iotdb-thrift-ssl-sink
 
