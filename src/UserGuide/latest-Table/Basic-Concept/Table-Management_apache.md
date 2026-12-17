@@ -302,7 +302,7 @@ Note: `ALTER TABLE ... SET PROPERTIES need_last_cache=DEFAULT` restores the data
 
 ### 2.6 Delete Tables
 
-Used to delete a table.
+Used to delete an ordinary table and its data.
 
 **Syntax:**
 
@@ -310,8 +310,41 @@ Used to delete a table.
 DROP TABLE (IF EXISTS)? <TABLE_NAME>
 ```
 
-**Examples:**
+**Notes:**
+
+1. Starting from V2.0.13, `DROP TABLE` for ordinary tables is asynchronous by default. The deletion task may still be running in the background after the statement returns successfully. A successful return does not mean that deletion has completed.
+2. Query the read-only system view `information_schema.drop_table_procedures` to check the task status. The `DROP TABLE` statement does not display a task ID. Query by database and table name, then read `procedure_id` from the result. If a table has historical tasks, inspect the latest task record.
+3. `state = 'RUNNABLE'` means that the task has not completed. Only `state = 'SUCCESS'` indicates successful deletion. Wait for the task to succeed before creating a table with the same name or performing an operation that depends on deletion being complete. See [System Tables](../Reference/System-Tables_apache.md) for the query and column descriptions.
+4. If `DROP TABLE IF EXISTS` is used and the target table does not exist, the statement succeeds without creating a deletion task record.
+
+**Example:**
 
 ```SQL
-DROP TABLE table1;
+IoTDB> drop table database1.table1
+
+Msg: The statement is executed successfully.Table deletion task 261 has been submitted for asynchronous execution. Query information_schema.drop_table_procedures to check its progress.
 ```
+
+Query the deletion task for the table and sort by `procedure_id` in descending order to see the latest record:
+
+```SQL
+SELECT database, table_name, procedure_id,
+       state, progress, error_message,
+       written_mod_file_count, remaining_mod_file_count
+FROM information_schema.drop_table_procedures
+WHERE database = 'database1'
+  AND table_name = 'table1'
+ORDER BY procedure_id DESC;
+```
+
+Example query result while the task is running:
+
+```Shell
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database  | table_name | procedure_id | state    | progress    | error_message | written_mod_file_count | remaining_mod_file_count |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database1 | table1     | 261          | RUNNABLE | DELETE_DATA | null          | 0                      | null                     |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+```
+
+This result indicates that the task is still running. The state and progress may have changed when you query again later. While the task is `RUNNABLE`, wait and rerun the query. Create a table with the same name only after the latest task has `state = 'SUCCESS'`. The query result may show the current deletion phase, such as `DELETE_DATA`; after deletion is complete, both `state` and `progress` are `SUCCESS`. File counts may be `NULL`, which means that the value is currently unknown or unavailable, not zero.

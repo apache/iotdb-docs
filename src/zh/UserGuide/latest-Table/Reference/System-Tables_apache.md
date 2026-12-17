@@ -39,36 +39,40 @@ IoTDB> show databases
 +------------------+-------+-----------------------+---------------------+---------------------+
 
 IoTDB> show tables from information_schema
-+-----------------------+-------+
-|              TableName|TTL(ms)|
-+-----------------------+-------+
-|                columns|    INF|
-|           config_nodes|    INF|
-|         configurations|    INF|
-|            connections|    INF|
-|        current_queries|    INF|
-|             data_nodes|    INF|
-|              databases|    INF|
-|              functions|    INF|
-|               keywords|    INF|
-|                  nodes|    INF|
-|           pipe_plugins|    INF|
-|                  pipes|    INF|
-|                queries|    INF|
-|queries_costs_histogram|    INF|
-|                regions|    INF|
-|               services|    INF|
-|          subscriptions|    INF|
-|       table_disk_usage|    INF|
-|                 tables|    INF|
-|                 topics|    INF|
-|                  views|    INF|
-+-----------------------+-------+
++----------------------------+-------+
+|                   TableName|TTL(ms)|
++----------------------------+-------+
+|                      columns|    INF|
+|                 config_nodes|    INF|
+|               configurations|    INF|
+|                  connections|    INF|
+|              current_queries|    INF|
+|                   data_nodes|    INF|
+|                    databases|    INF|
+|drop_table_column_procedures|    INF|
+|       drop_table_procedures|    INF|
+|                    functions|    INF|
+|                     keywords|    INF|
+|                        nodes|    INF|
+|                   pipe_memory|    INF|
+|                 pipe_plugins|    INF|
+|                        pipes|    INF|
+|                      queries|    INF|
+|      queries_costs_histogram|    INF|
+|                    receivers|    INF|
+|                      regions|    INF|
+|                     services|    INF|
+|                 subscriptions|    INF|
+|              table_disk_usage|    INF|
+|                       tables|    INF|
+|                       topics|    INF|
+|                        views|    INF|
++----------------------------+-------+
 ```
 
 ## 2. 系统表
 
-* 名称：`DATABASES`, `TABLES`, `REGIONS`, `QUERIES`, `COLUMNS`, `PIPES`, `PIPE_PLUGINS`, `SUBSCRIPTION`, `TOPICS`, `VIEWS`, `MODELS`, `FUNCTIONS`, `CONFIGURATIONS`, `KEYWORDS`, `NODES`, `CONFIG_NODES`, `DATA_NODES`, `CONNECTIONS`, `CURRENT_QUERIES`, `QUERIES_COSTS_HISTOGRAM`、`SERVICES`、`TABLE_DISK_USAGE`（详细介绍见后面小节）
+* 名称：`DATABASES`, `TABLES`, `REGIONS`, `QUERIES`, `COLUMNS`, `PIPES`, `PIPE_PLUGINS`, `SUBSCRIPTION`, `TOPICS`, `VIEWS`, `MODELS`, `FUNCTIONS`, `CONFIGURATIONS`, `KEYWORDS`, `NODES`, `CONFIG_NODES`, `DATA_NODES`, `CONNECTIONS`, `CURRENT_QUERIES`, `QUERIES_COSTS_HISTOGRAM`、`RECEIVERS`、`SERVICES`、`TABLE_DISK_USAGE`、`DROP_TABLE_PROCEDURES`（详细介绍见后面小节）
 * 操作：只读，只支持`SELECT`, `COUNT/SHOW DEVICES`, `DESC`，不支持对于表结构 / 内容的任意修改，如果修改将会报错：`"The database 'information_schema' can only be queried"`
 * 列名：系统表的列名均默认为小写，且用`_`分隔
 
@@ -688,7 +692,49 @@ IoTDB> select * from information_schema.queries_costs_histogram limit 10
 |[9,10)|   0|          1|
 +------+----+-----------+
 ```
-### 2.21 SERVICES 表
+### 2.21 RECEIVERS 表
+
+> 该系统表从 V2.0.13 版本开始提供
+
+* 提供当前集群作为 Pipe 接收端时的活跃发送端连接信息，查询口径与 `SHOW RECEIVERS` 一致。
+* 仅包含当前活跃连接，不包含已断开连接的历史信息。
+* 表结构如下：
+
+| 列名 | 数据类型 | 列类型 | 说明 |
+|---|---|---|---|
+| `receiver_node_type` | STRING | TAG | 接收端节点类型：`DataNode` 或 `ConfigNode` |
+| `receiver_node_id` | INT32 | TAG | 接收端节点 ID；不可用时为 `null` |
+| `protocol` | STRING | TAG | 接收协议类型：`thrift`、`air_gap` 或 `writeback` |
+| `sender_cluster_id` | STRING | TAG | 发送端集群标识；不可用时为 `Unknown` |
+| `sender_address` | STRING | TAG | 接收端观测到的发送端 IP 地址 |
+| `user_name` | STRING | TAG | 建立连接时使用的鉴权用户名 |
+| `sender_ports` | STRING | ATTRIBUTE | 活跃连接可观测到的发送端源端口集合，逗号分隔；不可用时为 `Unknown` |
+| `connection_count` | INT32 | ATTRIBUTE | 当前活跃连接数 |
+| `pipe_count` | INT32 | ATTRIBUTE | 当前关联的 Pipe 数量 |
+| `pipe_ids` | STRING | ATTRIBUTE | Pipe 名称与创建时间，格式为 `Pipe名称@创建时间`，多个值以分号分隔；不可用时为 `Unknown` |
+| `last_handshake_time` | TIMESTAMP | ATTRIBUTE | 最近一次成功握手时间；无记录时为 `null` |
+| `last_transfer_time` | TIMESTAMP | ATTRIBUTE | 最近一次收到有效数据、文件或配置传输请求的时间；无记录时为 `null` |
+
+说明：`sender_ports` 按端口数值升序排列，`pipe_ids` 按字符串排序。
+
+查询示例：
+
+```SQL
+SELECT * FROM information_schema.receivers;
+```
+
+返回结果示例：
+
+```Shell
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+| receiver_node_type | receiver_node_id | protocol | sender_cluster_id | sender_address | user_name | sender_ports      | connection_count | pipe_count | pipe_ids | last_handshake_time           | last_transfer_time            |
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+| DataNode           | 1                | thrift   | <cluster-id>      | 127.0.0.1      | <user>    | 49784,49785,49786 | 3                | 0          | Unknown  | 2026-11-19 16:32:51.531+08:00 | 2026-11-19 16:32:53.390+08:00 |
++--------------------+------------------+----------+-------------------+----------------+-----------+-------------------+------------------+------------+----------+-------------------------------+-------------------------------+
+Total line number = 1
+```
+
+### 2.22 SERVICES 表
 
 > 该系统表从 V 2.0.8 版本开始提供
 
@@ -714,7 +760,7 @@ IoTDB> select * from information_schema.services
 ```
 
 
-### 2.22 TABLE_DISK_USAGE 表
+### 2.23 TABLE_DISK_USAGE 表
 
 > 该系统表从 V2.0.10 版本开始提供
 
@@ -791,6 +837,47 @@ select * from information_schema.table_disk_usage where region_id = 4 and table_
 
 
 
+
+### 2.24 DROP_TABLE_PROCEDURES 表
+
+> 该系统表从 V2.0.13 版本开始提供
+
+`information_schema.drop_table_procedures` 用于查看普通表的删除任务。
+
+| 列名 | 数据类型 | 列类型 | 说明 |
+|---|---|---|---|
+| `database` | STRING | TAG | 被删除表所在的数据库名称 |
+| `table_name` | STRING | TAG | 被删除的表名称 |
+| `procedure_id` | INT64 | ATTRIBUTE | 删除任务编号 |
+| `state` | STRING | ATTRIBUTE | 删除任务整体状态 |
+| `progress` | STRING | ATTRIBUTE | 当前处理阶段或最终结果，不是完成百分比 |
+| `error_message` | STRING | ATTRIBUTE | 任务错误信息；无错误时为 `NULL` |
+| `written_mod_file_count` | INT64 | ATTRIBUTE | 已写入的 mod 文件数量；可能为 `NULL` |
+| `remaining_mod_file_count` | INT64 | ATTRIBUTE | 尚待处理的 mod 文件数量；可能为 `NULL` |
+
+查询指定表的删除任务：
+
+```SQL
+SELECT database, table_name, procedure_id,
+       state, progress, error_message,
+       written_mod_file_count, remaining_mod_file_count
+FROM information_schema.drop_table_procedures
+WHERE database = 'database1'
+  AND table_name = 'table1'
+ORDER BY procedure_id DESC;
+```
+
+任务执行中的查询结果示例：
+
+```Shell
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database  | table_name | procedure_id | state    | progress    | error_message | written_mod_file_count | remaining_mod_file_count |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+| database1 | table1     | 57           | RUNNABLE | DELETE_DATA | NULL          | 0                      | NULL                     |
++-----------+------------+--------------+----------+-------------+---------------+------------------------+--------------------------+
+```
+
+任务执行期间 `state` 为 `RUNNABLE`，`progress` 显示当前阶段；删除完成后两个字段均为 `SUCCESS`。同一表有历史记录时按 `procedure_id` 降序查看最新任务，确认其成功后再重建同名表。文件计数表示 mod 文件数量，不是完成百分比；`NULL` 表示未知或不可用，不等于 0。
 
 ## 3. 权限说明
 
