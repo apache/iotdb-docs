@@ -51,12 +51,14 @@ IoTDB supports two methods for data export:
 | `-pfn`         | `--prefix_file_name`     | Prefix for the exported file names. For example, `abc` will generate files like `abc_0.tsfile`, `abc_1.tsfile`.                                                                                                                            | No              | `dump_0.tsfile`                              |
 | `-q`           | `--query`                | SQL query command to execute. Starting from v2.0.8, semicolons in SQL statements are automatically removed, and query execution proceeds normally.                                                                                         | No              | -                                                                                           |
 | `-timeout`     | `--query_timeout`        | Query timeout in milliseconds (ms).                                                                                                                                                                                                        | No              | `-1` (before v2.0.8)<br>`Long.MAX_VALUE` (v2.0.8 and later)<br>(Range: `-1~Long.MAX_VALUE`) |
+| `-l`            | `--export_data_log`      | Progress log path. Supported since V2.0.13. If omitted, a default log is generated in the target directory. The final status `SUCCESS` means the export succeeded; `FAILED` means it failed and can be investigated with the log and exit code; `CANCELLED` means the task was interrupted with `Ctrl+C`. | No | `<target>/log_export_data_yyyyMMddHHmmss.log` |
 | `-help`        | `--help`                 | Display help information.                                                                                                                                                                                                                  | No              | -                                            |
 | `-usessl`      | `--use_ssl`              | Use SSL protocol. Supported since V2.0.10                                                                                                                                                                                              | No      | -                                    |
 | `-ts`          | `--trust_store`          | Trust store. Supports hidden input. Supported since V2.0.10                                                                                                                                                                            | No      | -                                    |
 | `-tpw`         | `--trust_store_password` | Trust store password. Supports hidden input. Supported since V2.0.10                                                                                                                                                                   | No        | -                                    |
 
 `-h` and `-p` take host and port separately, so use an unbracketed IPv6 host, for example `-h DN_IPV6_ADDRESS -p 6667`. `DN_IPV6_ADDRESS` is a destination DataNode address placeholder; replace it with the actual reachable unbracketed IPv6 address before running the command. Do not pass brackets to `-h`. For SSL, retain the existing `-usessl`, `-ts`, and `-tpw` parameters; the server certificate SAN must contain the actual unbracketed IPv6 address accessed by the client.
+
 
 ### 2.2 CSV Format
 #### 2.2.1 Command
@@ -93,7 +95,8 @@ IoTDB supports two methods for data export:
 
 ```Shell
 # Valid Example
-> export-data.sh -ft csv -sql_dialect table -t /path/export/dir -db database1 -q "select * from table1"
+> export-data.sh -ft csv -sql_dialect table -t /path/export/dir -db database1 -q "select * from table1" -export_data_log /path/export/dir/progress.log
+> tail -f /path/export/dir/progress.log
 
 # Error Example
 > export-data.sh -ft csv -sql_dialect table -t /path/export/dir -q "select * from table1"
@@ -179,7 +182,7 @@ Parse error: Missing required option: db
 
 ## 3. Copy SQL
 
-> **Note: This feature is supported since V2.0.11.**
+> **Note: This feature is supported since V2.0.11. Since V2.0.13, configure `copy_to_allowed_export_dirs` before exporting to a custom path.**
 
 ### 3.1 Command
 
@@ -229,7 +232,11 @@ copyToStatementOption
 
 * File generation location:
   * If a file name is specified, the generated TsFile is saved under `${dn_data_dirs}/copy_to` of the DataNode directly connected to the client. When multiple directories are configured, the file is generated according to the strategy of the configuration item `dn_multi_dir_strategy`.
-  * If a path is specified, the file is saved under the specified path.
+  * If a path is specified, it must be within a directory listed in `copy_to_allowed_export_dirs` or one of its subdirectories. Otherwise, an error is reported.
+
+|Configuration item|Description|Type|Default|Update method|
+|---|---|---|---|---|
+|`copy_to_allowed_export_dirs`|Allowlist of directories for `COPY ... TO` exports, separated by commas. Applies only to targets that include a path. The target must equal an allowlisted directory or be under one. A plain file name is exempt and is written to `${dn_data_dirs}/copy_to`. Supported since V2.0.13.|String|Empty|Hot reload|
 * Possible exceptions during execution:
   * An error is reported when out-of-order timestamps exist while writing to the TsFile according to the given schema
   * An error is reported when the file name is invalid or the target file already exists

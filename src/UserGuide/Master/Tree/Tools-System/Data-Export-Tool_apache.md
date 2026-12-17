@@ -38,6 +38,10 @@ The data export tool, export-data.sh (Unix/OS X) or export-data.bat (Windows), l
 | `-t`            | `--target`               | Target directory for the output files. If the path does not exist, it will be created.                                                             | ​**Yes**   | -                                                                                           |
 | `-pfn`          | `--prefix_file_name`     | Prefix for the exported file names. For example, `abc` will generate files like `abc_0.tsfile`, `abc_1.tsfile`.                                    | No         | `dump_0.tsfile`                                                                             |
 | `-q`            | `--query`                | SQL query command to execute. Starting from v2.0.8, semicolons in SQL statements are automatically removed, and query execution proceeds normally. | No         | -                                                                                           |
+| `-mf`           | `--measurement_file`     | UTF-8 measurement file; each line contains a Tree Model measurement path or path pattern. Supported since V2.0.13. | No | - |
+| `-start_time`   | `--start_time`           | Inclusive start time for measurement-file export. Supported since V2.0.13. | No | No start-time limit |
+| `-end_time`     | `--end_time`             | Inclusive end time for measurement-file export. Supported since V2.0.13. | No | No end-time limit |
+| `-l`            | `--export_data_log`      | Progress log path. Supported since V2.0.13. If omitted, a default log is generated in the target directory. | No | `<target>/log_export_data_yyyyMMddHHmmss.log` |
 | `-timeout`      | `--query_timeout`        | Query timeout in milliseconds (ms).                                                                                                                | No         | `-1` (before v2.0.8)<br>`Long.MAX_VALUE` (v2.0.8 and later)<br>(Range: `-1~Long.MAX_VALUE`) |
 | `-help`         | `--help`                 | Display help information.                                                                                                                          | No         | -                                                                                           |
 | `-usessl`       | `--use_ssl`              | Use SSL protocol. Supported since V2.0.10                                                                                                      | No      | -                                    |
@@ -45,6 +49,19 @@ The data export tool, export-data.sh (Unix/OS X) or export-data.bat (Windows), l
 | `-tpw`          | `--trust_store_password` | Trust store password. Supports hidden input. Supported since V2.0.10                                                                           | No        | -                                    |
 
 `-h` and `-p` take host and port separately, so use an unbracketed IPv6 host, for example `-h DN_IPV6_ADDRESS -p 6667`. `DN_IPV6_ADDRESS` is a destination DataNode address placeholder; replace it with the actual reachable unbracketed IPv6 address before running the command. Do not pass brackets to `-h`. For SSL, retain the existing `-usessl`, `-ts`, and `-tpw` parameters; the server certificate SAN must contain the actual unbracketed IPv6 address accessed by the client.
+
+Since V2.0.13, the Tree Model supports batch export to CSV, SQL, or TsFile from a measurement list specified with `-measurement_file`:
+
+- **Measurement file format**
+  - Use UTF-8 encoding, with one full measurement path or path pattern starting with `root.` per line.
+  - `-measurement_file` and `-q` are mutually exclusive.
+- **Time range**
+  - Use `-start_time` and `-end_time` to specify an inclusive time range, using a time format supported by the database.
+  - With only `-start_time`, the tool adds `time >= start_time`; with only `-end_time`, it adds `time <= end_time`. If both are omitted, no time condition is added.
+- **Progress log**
+  - Use `-export_data_log` (short form `-l`) to specify a log file. If omitted, a default log is generated in the target directory.
+  - The log contains one JSON event per line and can be followed with `tail -f <log_file>`. Progress refreshes about every 2 seconds for long-running exports.
+  - A final `SUCCESS` status means the export succeeded; `FAILED` means it failed and can be investigated with the log and exit code; `CANCELLED` means the task was interrupted with `Ctrl+C`.
 
 ### 2.2 CSV Format
 #### 2.2.1 Command
@@ -76,6 +93,8 @@ The data export tool, export-data.sh (Unix/OS X) or export-data.bat (Windows), l
 
 #### 2.2.3 Examples
 
+
+
 ```Shell
 # Valid Example
 > tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root -t /path/export/dir 
@@ -85,6 +104,12 @@ The data export tool, export-data.sh (Unix/OS X) or export-data.bat (Windows), l
 # Error Example
 > tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root
 Parse error: Missing required option: t 
+
+# Export CSV from the measurement file and log progress
+> tools/export-data.sh -ft csv -h 127.0.0.1 -p 6667 -u root -pw root -t ./export/csv \
+              -measurement_file ./points.txt -start_time 3 -end_time 4 \
+              -export_data_log ./export/csv/progress.log
+> tail -f ./export/csv/progress.log
 ```
 ## 2.3 SQL Format
 #### 2.3.1 Command
