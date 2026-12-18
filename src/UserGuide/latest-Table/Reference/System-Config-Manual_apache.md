@@ -838,54 +838,54 @@ The `iotdb-system.properties` file contains various configurations for managing 
 
 - schema_region_group_extension_policy
 
-| Name        | schema_region_group_extension_policy                         |
+| Name | schema_region_group_extension_policy |
 | ----------- | ------------------------------------------------------------ |
-| Description | The policy of extension SchemaRegionGroup for each Database. |
-| Type        | string                                                       |
-| Default     | AUTO                                                         |
-| Effective   | Restart required.                                            |
+| Description | SchemaRegionGroup extension policy. Supports `CUSTOM`, `AUTO`, and `PROACTIVE` (case-sensitive). The `PROACTIVE` policy is supported starting in V2.0.13, and the default changes from `AUTO` to `PROACTIVE`. |
+| Type | String |
+| Default | PROACTIVE |
+| Effective | Supports loading at startup and hot reloading. Runtime changes require `SYSTEM` privileges and must be consistent across all nodes in the cluster. |
 
 - default_schema_region_group_num_per_database
 
 | Name        | default_schema_region_group_num_per_database                 |
 | ----------- | ------------------------------------------------------------ |
-| Description | When set schema_region_group_extension_policy=CUSTOM, this parameter is the default number of SchemaRegionGroups for each Database.When set schema_region_group_extension_policy=AUTO, this parameter is the default minimal number of SchemaRegionGroups for each Database. |
+| Description | When set to `CUSTOM`, this parameter is the target number of SchemaRegionGroups for each Database. When set to `AUTO` or `PROACTIVE`, it is the minimum number of SchemaRegionGroups for each Database. Starting in V2.0.13, `PROACTIVE` also uses this parameter as the minimum. |
 | Type        | int                                                          |
 | Default     | 1                                                            |
-| Effective   | Restart required.                                            |
+| Effective | Hot reload |
 
 - schema_region_per_data_node
 
 | Name        | schema_region_per_data_node                                  |
 | ----------- | ------------------------------------------------------------ |
-| Description | It only takes effect when set schema_region_group_extension_policy=AUTO.This parameter is the maximum number of SchemaRegions expected to be managed by each DataNode. |
+| Description | Takes effect when `schema_region_group_extension_policy` is set to `AUTO` or `PROACTIVE`. This parameter is the expected number of SchemaRegions managed by each DataNode. |
 | Type        | double                                                       |
 | Default     | 1.0                                                          |
 | Effective   | Restart required.                                            |
 
 - data_region_group_extension_policy
 
-| Name        | data_region_group_extension_policy                         |
+| Name | data_region_group_extension_policy |
 | ----------- | ---------------------------------------------------------- |
-| Description | The policy of extension DataRegionGroup for each Database. |
-| Type        | string                                                     |
-| Default     | AUTO                                                       |
-| Effective   | Restart required.                                          |
+| Description | DataRegionGroup extension policy. Supports `CUSTOM`, `AUTO`, and `PROACTIVE` (case-sensitive). The `PROACTIVE` policy is supported starting in V2.0.13, and the default changes from `AUTO` to `PROACTIVE`. |
+| Type | String |
+| Default | PROACTIVE |
+| Effective | Supports loading at startup and hot reloading. Runtime changes require `SYSTEM` privileges and must be consistent across all nodes in the cluster. |
 
 - default_data_region_group_num_per_database
 
-| Name        | default_data_region_group_per_database                       |
+| Name | default_data_region_group_num_per_database |
 | ----------- | ------------------------------------------------------------ |
-| Description | When set data_region_group_extension_policy=CUSTOM, this parameter is the default number of DataRegionGroups for each Database.When set data_region_group_extension_policy=AUTO, this parameter is the default minimal number of DataRegionGroups for each Database. |
+| Description | When set to `CUSTOM`, this parameter is the target number of DataRegionGroups for each Database. When set to `AUTO` or `PROACTIVE`, it is the minimum number of DataRegionGroups for each Database. Starting in V2.0.13, `PROACTIVE` also uses this parameter as the minimum. |
 | Type        | int                                                          |
 | Default     | 2                                                            |
-| Effective   | Restart required.                                            |
+| Effective | Hot reload |
 
 - data_region_per_data_node
 
 | Name        | data_region_per_data_node                                    |
 | ----------- | ------------------------------------------------------------ |
-| Description | It only takes effect when set data_region_group_extension_policy=AUTO.This parameter is the maximum number of DataRegions expected to be managed by each DataNode. |
+| Description | Takes effect when `data_region_group_extension_policy` is set to `AUTO` or `PROACTIVE`. This parameter is the expected number of DataRegions managed by each DataNode. |
 | Type        | double                                                       |
 | Default     | 5.0                                                          |
 | Effective   | Restart required.                                            |
@@ -1389,6 +1389,15 @@ The `iotdb-system.properties` file contains various configurations for managing 
 | Type        | int32                                   |
 | Default     | 1000                                    |
 | Effective   | Restart required.                       |
+
+- mpp_data_exchange_max_payload_size_in_bytes
+
+| Name        | mpp_data_exchange_max_payload_size_in_bytes |
+| ----------- | -------------------------------------------- |
+| Description | The maximum payload size, in bytes, of one MPP data exchange RPC response. It limits the amount of data fetched in one request between DataNodes during query execution to avoid oversized RPC buffers. Values less than or equal to 0 use the default value. The effective value is adjusted to the nearest boundary in the range from 131072 (128 KB) to `dn_thrift_max_frame_size` minus 1024 bytes. |
+| Type        | int32                                        |
+| Default     | 4194304                                      |
+| Effective   | Hot reload                                   |
 
 - driver_task_execution_time_slice_in_ms
 

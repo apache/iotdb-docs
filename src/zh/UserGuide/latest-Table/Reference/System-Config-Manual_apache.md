@@ -815,54 +815,54 @@ IoTDB 配置文件位于 IoTDB 安装目录：`conf`文件夹下。
 
 - schema_region_group_extension_policy
 
-| 名字         | schema_region_group_extension_policy |
+| 名字 | schema_region_group_extension_policy |
 | ------------ | ------------------------------------ |
-| 描述         | SchemaRegionGroup 的扩容策略         |
-| 类型         | string                               |
-| 默认值       | AUTO                                 |
-| 改后生效方式 | 重启服务生效                             |
+| 描述 | SchemaRegionGroup 扩容策略。支持 `CUSTOM`、`AUTO`、`PROACTIVE`，区分大小写（V2.0.13 版本起支持 `PROACTIVE` 策略，默认值由 `AUTO` 调整为 `PROACTIVE`）。 |
+| 类型 | String |
+| 默认值 | PROACTIVE |
+| 改后生效方式 | 支持启动加载和热更新；运行中修改需要 `SYSTEM` 权限，并在集群各节点保持一致。 |
 
 - default_schema_region_group_num_per_database
 
 | 名字         | default_schema_region_group_num_per_database                 |
 | ------------ | ------------------------------------------------------------ |
-| 描述         | 当选用 CUSTOM-SchemaRegionGroup 扩容策略时，此参数为每个 Database 拥有的 SchemaRegionGroup 数量；当选用 AUTO-SchemaRegionGroup 扩容策略时，此参数为每个 Database 最少拥有的 SchemaRegionGroup 数量 |
+| 描述 | 当选用 `CUSTOM` 策略时，此参数表示每个 Database 的目标 SchemaRegionGroup 数量；当选用 `AUTO` 或 `PROACTIVE` 策略时，此参数表示每个 Database 的最小 SchemaRegionGroup 数量（V2.0.13 版本起 `PROACTIVE` 策略同样以该参数作为最小数量）。 |
 | 类型         | int                                                          |
 | 默认值       | 1                                                            |
-| 改后生效方式 | 重启服务生效                                                     |
+| 改后生效方式 | 热加载 |
 
 - schema_region_per_data_node
 
 | 名字         | schema_region_per_data_node                        |
 | ------------ | -------------------------------------------------- |
-| 描述         | 期望每个 DataNode 可管理的 SchemaRegion 的最大数量 |
+| 描述 | 当 `schema_region_group_extension_policy` 设置为 `AUTO` 或 `PROACTIVE` 时生效。此参数用于计算每个 DataNode 期望管理的 SchemaRegion 数量。 |
 | 类型         | double                                             |
 | 默认值       | 1.0                                                |
 | 改后生效方式 | 重启服务生效                                           |
 
 - data_region_group_extension_policy
 
-| 名字         | data_region_group_extension_policy |
+| 名字 | data_region_group_extension_policy |
 | ------------ | ---------------------------------- |
-| 描述         | DataRegionGroup 的扩容策略         |
-| 类型         | string                             |
-| 默认值       | AUTO                               |
-| 改后生效方式 | 重启服务生效                           |
+| 描述 | DataRegionGroup 扩容策略。支持 `CUSTOM`、`AUTO`、`PROACTIVE`，区分大小写（V2.0.13 版本起支持 `PROACTIVE` 策略，默认值由 `AUTO` 调整为 `PROACTIVE`）。 |
+| 类型 | String |
+| 默认值 | PROACTIVE |
+| 改后生效方式 | 支持启动加载和热更新；运行中修改需要 `SYSTEM` 权限，并在集群各节点保持一致。 |
 
 - default_data_region_group_num_per_database
 
-| 名字         | default_data_region_group_per_database                       |
+| 名字 | default_data_region_group_num_per_database |
 | ------------ | ------------------------------------------------------------ |
-| 描述         | 当选用 CUSTOM-DataRegionGroup 扩容策略时，此参数为每个 Database 拥有的 DataRegionGroup 数量；当选用 AUTO-DataRegionGroup 扩容策略时，此参数为每个 Database 最少拥有的 DataRegionGroup 数量 |
+| 描述 | 当选用 `CUSTOM` 策略时，此参数表示每个 Database 的目标 DataRegionGroup 数量；当选用 `AUTO` 或 `PROACTIVE` 策略时，此参数表示每个 Database 的最小 DataRegionGroup 数量（V2.0.13 版本起 `PROACTIVE` 策略同样以该参数作为最小数量）。 |
 | 类型         | int                                                          |
 | 默认值       | 2                                                            |
-| 改后生效方式 | 重启服务生效                                                     |
+| 改后生效方式 | 热加载 |
 
 - data_region_per_data_node
 
 | 名字         | data_region_per_data_node                        |
 | ------------ | ------------------------------------------------ |
-| 描述         | 期望每个 DataNode 可管理的 DataRegion 的最大数量 |
+| 描述 | 当 `data_region_group_extension_policy` 设置为 `AUTO` 或 `PROACTIVE` 时生效。此参数用于计算每个 DataNode 期望管理的 DataRegion 数量。 |
 | 类型         | double                                           |
 | 默认值       |  CPU 核心数的一半                                              |
 | 改后生效方式 | 重启服务生效                                         |
@@ -1366,6 +1366,15 @@ IoTDB 配置文件位于 IoTDB 安装目录：`conf`文件夹下。
 | 类型         | int32                                   |
 | 默认值       | 1000                                    |
 | 改后生效方式 | 重启服务生效                                |
+
+- mpp_data_exchange_max_payload_size_in_bytes
+
+| 名字         | mpp_data_exchange_max_payload_size_in_bytes |
+| ------------ | -------------------------------------------- |
+| 描述         | 单次 MPP 数据交换 RPC 响应的最大 payload 大小（byte）。用于限制查询执行阶段各 DataNode 之间单次拉取的数据量，避免一次性传输过多数据撑大 RPC buffer。取值小于等于 0 时使用默认值；有效范围的下限为 131072（128KB），上限为 `dn_thrift_max_frame_size` 减 1024 字节，超出范围时自动调整到最近的边界值并打印告警日志。 |
+| 类型         | int32                                        |
+| 默认值       | 4194304                                      |
+| 改后生效方式 | 热加载                                       |
 
 - driver_task_execution_time_slice_in_ms
 
