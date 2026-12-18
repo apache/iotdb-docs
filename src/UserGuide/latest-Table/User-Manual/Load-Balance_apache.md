@@ -208,6 +208,79 @@ By default, historical data is not automatically migrated after scale-out. If yo
 
 - Automatic Region rebalancing: suitable when you want the system to automatically select the migration plan and balance historical data after scale-out. For details, see [5. Automatic Region Rebalancing](#_5-automatic-region-rebalancing).
 
+### 2.3 RegionGroup Scaling Policy
+
+Starting from V2.0.13, IoTDB supports three expansion policies for SchemaRegionGroups and DataRegionGroups: `CUSTOM`, `AUTO`, and `PROACTIVE`. The expansion policy determines how many RegionGroups the system creates, while the data partition allocation policy determines which DataRegionGroup carries new data partitions.
+
+| Expansion Policy | Applicable Scenario |
+|---|---|
+| `CUSTOM` | You have already planned the required number of groups and want RegionGroups created according to the configured quota. |
+| `AUTO` | Typical scenarios. The system gradually expands within the minimum group count and resource limit based on device partition slot usage. |
+| `PROACTIVE` | Scenarios with few devices but a large number of measurements per device or high read/write load, where you want RegionGroups added earlier to improve parallel processing capability. More groups also bring more management overhead. |
+
+Starting from V2.0.13, both expansion policy parameters default to `PROACTIVE`. During an upgrade, parameters that were explicitly configured as `AUTO` or `CUSTOM` keep their original configuration, while parameters that were not explicitly set use the new default.
+
+#### 2.3.1 Setting the Expansion Policy
+
+No additional configuration is required when you use the default settings. To specify a policy before startup, set the corresponding parameters in `iotdb-system.properties` and keep the configuration consistent on all cluster nodes:
+
+```Properties
+schema_region_group_extension_policy=PROACTIVE
+data_region_group_extension_policy=PROACTIVE
+```
+
+On a running cluster, a user with the `SYSTEM` privilege can change the policy by executing `SET CONFIGURATION`. Execute one statement for each parameter. No service restart is required:
+
+```SQL
+SET CONFIGURATION 'schema_region_group_extension_policy'='PROACTIVE';
+SET CONFIGURATION 'data_region_group_extension_policy'='PROACTIVE';
+```
+
+You can change the policy of only one type of RegionGroup. Policy values are case-sensitive and can be `CUSTOM`, `AUTO`, or `PROACTIVE`.
+
+#### 2.3.2 Usage and Verification
+
+When you use `PROACTIVE`, you still create databases, model data, and write data in the same way as before. When a request needs to create a new partition, the system decides whether to add RegionGroups based on the number of distinct device partition slots involved in that database and the resource limit. A device partition slot is the partition unit to which a device is mapped. Multiple devices may be mapped to the same slot, so the number of devices is not necessarily equal to the number of partition slots.
+
+For example, in an environment with 3 DataNodes, a single regular database, three replicas for both SchemaRegionGroup and DataRegionGroup, 1000 total slots, and the default resource quota, if 3 devices fall into different slots, then starting from an empty database and completing modeling and the first write, `AUTO` typically creates 1 SchemaRegionGroup and 2 DataRegionGroups, while `PROACTIVE` typically creates 1 SchemaRegionGroup and 3 DataRegionGroups. The actual number is affected by cluster resources, the database's minimum group count, existing groups, and whether devices share slots.
+
+Setting a policy does not immediately create RegionGroups. An empty database does not pre-create groups merely because a minimum group count is configured. The system expands according to the policy only after modeling or write operations create partitions. After the resource limit is reached, the number of groups stops increasing.
+
+Use the following statement to view the current number of RegionGroups and the upper limit for a database:
+
+```SQL
+SHOW DATABASES DETAILS;
+```
+
+Use the following statements to view Region replicas and the nodes on which they reside:
+
+```SQL
+SHOW SCHEMA REGIONS OF DATABASE <database_name>;
+SHOW DATA REGIONS OF DATABASE <database_name>;
+```
+
+Region query results return multiple rows, one per replica. When counting RegionGroups, deduplicate by Region ID instead of treating the number of returned rows as the number of groups. You can also check, together with actual write and query activity, whether the newly added groups carry subsequent data partitions.
+
+#### 2.3.3 Switching the Policy for an Existing Database
+
+For example, a database currently has 6 distinct device partition slots and 2 available DataRegionGroups, and its group limit is not lower than 6. After you change `data_region_group_extension_policy` to `PROACTIVE`, write a new time partition that needs to be created for an existing device. If resources are sufficient and the partition is created successfully, the number of DataRegionGroups can increase to 6, and subsequent partitions can use the newly added groups. The ownership of existing time partitions remains unchanged. If you only change the policy and no request that requires creating a new partition has occurred yet, the number of groups does not change immediately.
+
+Adding measurements does not increase the number of device partition slots. When multiple devices share a slot, the system calculates the target number of groups by distinct slots. Therefore, the number of devices, the number of measurements, and the number of RegionGroups are not necessarily in one-to-one correspondence.
+
+Switching the policy or increasing the resource limit does not automatically reduce existing RegionGroups, nor does it migrate historical partitions or historical data. If you switch back to `AUTO` or `CUSTOM`, the groups that have already been created are retained, and subsequent expansion follows the current policy.
+
+#### 2.3.4 Performance and Rollback Notes
+
+In scenarios with few devices but high load, `PROACTIVE` can add RegionGroups earlier and help distribute the processing load of subsequent partitions. More RegionGroups also add management overhead. Evaluate the actual effect based on business read/write performance, the number of RegionGroups, and replica distribution. Do not judge performance changes by the number of groups alone.
+
+To switch a running policy back to another value, a user with the `SYSTEM` privilege can modify the corresponding parameters separately. For example, to switch the DataRegionGroup policy back to `AUTO`:
+
+```SQL
+SET CONFIGURATION 'data_region_group_extension_policy'='AUTO';
+```
+
+Switching the policy does not delete existing RegionGroups or migrate historical data. To roll back the IoTDB software version, follow the upgrade and rollback guide for the target version.
+
 ## 3. Node Management
 Node management is mainly used to remove and add ConfigNodes and DataNodes in a cluster. It is a basic operation to ensure cluster high availability and achieve load balancing.
 

@@ -203,6 +203,79 @@ It costs 0.110s
 
 - 自动 Region 重均衡：适用于扩容后希望系统自动选择迁移方案、整体均衡历史数据的场景，详见【5\. 自动 Region 重均衡】。
 
+### 2.3 RegionGroup 扩容策略
+
+自 V2.0.13 起，IoTDB 支持 SchemaRegionGroup 和 DataRegionGroup 的三种扩容策略：`CUSTOM`、`AUTO` 和 `PROACTIVE`。扩容策略决定系统创建多少个 RegionGroup，数据分区分配策略决定新的数据分区由哪个 DataRegionGroup 承载。
+
+| 扩容策略 | 适用场景 |
+|---|---|
+| `CUSTOM` | 已规划所需的组数，希望按照配置的配额创建 RegionGroup。 |
+| `AUTO` | 常见场景。系统根据设备分区 slot 的使用情况，在最小组数和资源上限范围内逐步扩容。 |
+| `PROACTIVE` | 设备较少但单设备测点较多或读写负载较高，希望更早增加 RegionGroup 以提升并行处理能力的场景。更多 RegionGroup 也会增加管理开销。 |
+
+自 V2.0.13 起，两项扩容策略参数的默认值均为 `PROACTIVE`。升级时，显式配置为 `AUTO` 或 `CUSTOM` 的参数保留原配置，未显式设置的参数使用新默认值。
+
+#### 2.3.1 设置扩容策略
+
+使用默认设置无需额外配置。若要在启动前指定策略，请在 `iotdb-system.properties` 中设置对应参数，并确保集群所有节点的配置一致：
+
+```Properties
+schema_region_group_extension_policy=PROACTIVE
+data_region_group_extension_policy=PROACTIVE
+```
+
+运行中的集群可由具有 `SYSTEM` 权限的用户执行 `SET CONFIGURATION` 修改策略。每个参数分别执行一条语句，无需重启服务：
+
+```SQL
+SET CONFIGURATION 'schema_region_group_extension_policy'='PROACTIVE';
+SET CONFIGURATION 'data_region_group_extension_policy'='PROACTIVE';
+```
+
+可以只修改一种 RegionGroup 的策略。策略值区分大小写，可设置为 `CUSTOM`、`AUTO` 或 `PROACTIVE`。
+
+#### 2.3.2 使用与验证
+
+使用 `PROACTIVE` 时，创建数据库、数据建模和写入数据的方式与之前相同。当请求需要创建新分区时，系统根据该数据库涉及的不同设备分区 slot 数量和资源上限决定是否增加 RegionGroup。设备分区 slot 是设备映射到的分区单位，多个设备可能映射到同一个 slot，因此设备数量不一定等于分区 slot 数量。
+
+例如，在 3 个 DataNode、一个普通数据库、SchemaRegionGroup 和 DataRegionGroup 的副本数均为 3、总 slot 数为 1000 且使用默认资源配额的环境中，若 3 个设备分别落在不同 slot，从空数据库开始完成建模和首次写入后，`AUTO` 通常创建 1 个 SchemaRegionGroup 和 2 个 DataRegionGroup，`PROACTIVE` 通常创建 1 个 SchemaRegionGroup 和 3 个 DataRegionGroup。实际数量受集群资源、数据库最小组数、已有组数以及设备是否共享 slot 影响。
+
+设置策略不会立即创建 RegionGroup。仅配置最小组数不会使空数据库立即预创建组，系统会在建模或写入操作创建分区后按照策略扩容。达到资源上限后，组数不再增加。
+
+使用以下语句查看数据库当前的 RegionGroup 数量和上限：
+
+```SQL
+SHOW DATABASES DETAILS;
+```
+
+使用以下语句查看 Region 副本及其所在节点：
+
+```SQL
+SHOW SCHEMA REGIONS OF DATABASE <database_name>;
+SHOW DATA REGIONS OF DATABASE <database_name>;
+```
+
+Region 查询结果按副本返回多行。统计 RegionGroup 时，应按 Region ID 去重，不能将返回行数直接视为组数。还可以结合实际写入和查询活动，检查新增组是否承载后续数据分区。
+
+#### 2.3.3 已有数据库的策略切换
+
+例如，某数据库当前有 6 个不同的设备分区 slot、2 个可用的 DataRegionGroup，且组数上限不低于 6。将 `data_region_group_extension_policy` 改为 `PROACTIVE` 后，为已有设备写入一个需要新建的时间分区。如果资源充足且分区创建成功，DataRegionGroup 数量可能增加至 6，后续分区可使用新增的组。已有时间分区的归属保持不变。如果只修改策略，尚未发生需要创建新分区的请求，组数不会立即变化。
+
+增加测点不会增加设备分区 slot 数量。多个设备共享 slot 时，系统按不同 slot 数量计算目标组数，因此设备数量、测点数量和 RegionGroup 数量不一定一一对应。
+
+切换策略或提高资源上限不会自动减少已有 RegionGroup，也不会迁移历史分区或历史数据。切换回 `AUTO` 或 `CUSTOM` 后，已创建的组仍保留，后续扩容按照当前策略进行。
+
+#### 2.3.4 性能与回退说明
+
+在设备较少但负载较高的场景中，`PROACTIVE` 可以更早增加 RegionGroup，帮助分摊后续分区的处理负载。更多 RegionGroup 也会增加管理开销。应根据业务读写性能、RegionGroup 数量和副本分布评估实际效果，不能只根据组数判断性能变化。
+
+运行中可由具有 `SYSTEM` 权限的用户分别修改对应参数，切回其他策略。例如，将 DataRegionGroup 策略切回 `AUTO`：
+
+```SQL
+SET CONFIGURATION 'data_region_group_extension_policy'='AUTO';
+```
+
+切换策略不会删除已有 RegionGroup 或迁移历史数据。若要回退 IoTDB 软件版本，请遵循目标版本的升级与回退指南。
+
 ## 3. 节点管理
 
 节点管理主要用于对集群中的 ConfigNode 和 DataNode 进行移除和添加，是保障集群高可用、实现负载均衡的基础运维操作。
