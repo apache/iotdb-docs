@@ -360,6 +360,117 @@ SHOW DISK_USAGE FROM root.ln.**；
 ```
 
 
+### 1.10 查看集群节点状态
+
+**含义**：返回集群中各节点（ConfigNode / DataNode）的节点 ID、类型、状态。当集群中存在处于只读状态的 DataNode 时，结果中会额外出现 StatusReason 列，用来说明该节点只读的原因。
+
+> V2.0.13 起，状态列支持 Stopped，结果中可返回只读原因。
+
+#### 语法：
+
+```SQL
+showClusterStatement
+    : SHOW CLUSTER
+    ;
+
+showClusterDetailsStatement
+    : SHOW CLUSTER DETAILS
+    ;
+
+showDataNodesStatement
+    : SHOW DATANODES
+    ;
+
+showConfigNodesStatement
+    : SHOW CONFIGNODES
+    ;
+```
+
+#### 状态说明：
+
+| 状态 | 含义 | 典型场景 |
+| ---------------- | -------- | ------------------ |
+| Running | 节点正常运行 | 节点已加入集群并正常提供服务 |
+| Unknown | 节点失联 | 节点宕机、断网、掉电，或启动后始终未能接入集群 |
+| Removing | 节点正在被移除 | 已执行移除节点的操作，流程尚未结束 |
+| ReadOnly | 节点只读（仅 DataNode） | 磁盘空间不足、管理员手动设置、发生不可恢复错误、节点正在停止 |
+| Stopped | 节点被主动停止 | 计划内停机，如版本升级、日常维护、缩容 |
+
+#### 只读原因说明（StatusReason 列）：
+
+| 原因 | 含义 | 出现场景 |
+| ---------------- | -------- | ------------------ |
+| DiskFull | 磁盘空间不足 | 数据目录所在磁盘可用空间低于阈值（默认 5%） |
+| Manual | 管理员手动设置只读 | 执行了 SET SYSTEM TO READONLY |
+| Stopping | 节点正在停止 | 节点停止过程中拒绝新写入，属正常保护行为 |
+| UnrecoverableError, &lt;发生时间&gt;, &lt;异常信息&gt; | 不可恢复错误 | 节点内部发生无法自动恢复的错误，如写入磁盘失败 |
+
+#### 结果说明：
+
+- StatusReason 列追加在查询结果的最后一列；只有 SHOW CLUSTER、SHOW CLUSTER DETAILS、SHOW DATANODES 可能返回该列，SHOW CONFIGNODES 不返回；
+- 本次查询结果中只要有任意一个节点带有只读原因，所有节点行都会显示 StatusReason 列；没有原因的节点，该列显示为 null；
+- 本次查询结果中所有节点都没有原因（例如全部为 Running）时，不显示该列，结果与旧版本完全一致；
+- 原因内容最长 256 字符，超出部分截断并以 `...` 结尾。
+
+#### 示例：
+
+示例 1：所有节点正常（无 StatusReason 列）
+
+```SQL
+IoTDB> SHOW CLUSTER
+```
+
+执行结果如下：
+
+```SQL
++------+----------+-------+---------------+------------+---------------+---------+
+|NodeID|  NodeType| Status|InternalAddress|InternalPort|        Version|BuildInfo|
++------+----------+-------+---------------+------------+---------------+---------+
+|     0|ConfigNode|Running|      127.0.0.1|       10710|         2.0.13|  xxxxxxx|
+|     1|  DataNode|Running|      127.0.0.1|       10730|         2.0.13|  xxxxxxx|
++------+----------+-------+---------------+------------+---------------+---------+
+```
+
+示例 2：手动设置只读（Manual）
+
+```SQL
+IoTDB> SET SYSTEM TO READONLY
+IoTDB> SHOW CLUSTER
+```
+
+执行结果如下：
+
+```SQL
++------+----------+--------+---------------+------------+---------------+---------+------------+
+|NodeID|  NodeType|  Status|InternalAddress|InternalPort|        Version|BuildInfo|StatusReason|
++------+----------+--------+---------------+------------+---------------+---------+------------+
+|     0|ConfigNode| Running|      127.0.0.1|       10710|         2.0.13|  xxxxxxx|        null|
+|     1|  DataNode|ReadOnly|      127.0.0.1|       10730|         2.0.13|  xxxxxxx|      Manual|
++------+----------+--------+---------------+------------+---------------+---------+------------+
+```
+
+示例 3：磁盘不足导致只读（DiskFull）
+
+```SQL
+IoTDB> SHOW DATANODES
+```
+
+执行结果如下：
+
+```SQL
++------+--------+----------+-------+-------------+---------------+------------+
+|NodeID|  Status|RpcAddress|RpcPort|DataRegionNum|SchemaRegionNum|StatusReason|
++------+--------+----------+-------+-------------+---------------+------------+
+|     1|ReadOnly| 127.0.0.1|   6667|            1|              1|    DiskFull|
++------+--------+----------+-------+-------------+---------------+------------+
+```
+
+#### 注意事项：
+
+- 节点重新启动后状态恢复为 Running，只读原因清空；
+- 状态为 Stopped 或 Unknown 的节点均不对外提供服务；
+- 执行 SET SYSTEM TO RUNNING 可解除任意原因的只读（包括 UnrecoverableError）。
+
 ## 2. 状态设置
 
 ### 2.1 设置连接的模型
