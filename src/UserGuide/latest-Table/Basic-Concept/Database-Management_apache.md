@@ -79,7 +79,7 @@ CREATE DATABASE (IF NOT EXISTS)? <DATABASE_NAME> (WITH properties)?
 **Notes:**
 
 - Property names are case-insensitive. For details, see [Case Sensitivity](../SQL-Manual/Identifier.md#2-case-sensitivity).
-- The maximum schema/data region group quotas, `maxSchemaRegionGroupNum` and `maxDataRegionGroupNum`, can be set or adjusted through SQL when creating or modifying a database only when `schema_region_group_extension_policy` and `data_region_group_extension_policy` in `iotdb-common.properties` are set to `CUSTOM`.
+- The maximum schema/data region group quotas, `maxSchemaRegionGroupNum` and `maxDataRegionGroupNum`, can be set or adjusted through SQL when creating or modifying a database only when `schema_region_group_extension_policy` and `data_region_group_extension_policy` in `iotdb-system.properties` are set to `CUSTOM`.
 
 - `NEED_LAST_CACHE` is supported since V2.0.12. When set to `false`, tables/views subsequently created in this database without an explicit `need_last_cache` setting do not actively require the last cache by default.
 
@@ -169,6 +169,8 @@ SHOW DATABASES DETAILS;
 |information_schema|    INF|                   null|                 null|                 null|                null|                   null|              null|                 null|        false|
 +------------------+-------+-----------------------+---------------------+---------------------+--------------------+-----------------------+------------------+---------------------+-------------+
 ```
+
+Note: `SchemaRegionGroupNum` and `DataRegionGroupNum` indicate the number of RegionGroups currently created for the database, while `MaxSchemaRegionGroupNum` and `MaxDataRegionGroupNum` indicate the maximum number of groups of the corresponding type. The actual number of groups is jointly determined by the expansion policy, the number of activated distinct series slots, the database's minimum group count, and the resource limit. An empty database does not create RegionGroups immediately just because a minimum group count is configured, and changing the policy does not automatically reduce existing groups. To view the nodes on which replicas reside and the partition distribution, execute `SHOW SCHEMA REGIONS OF DATABASE <database_name>` and `SHOW DATA REGIONS OF DATABASE <database_name>`; the results list one row per replica, so count RegionGroups by distinct Region ID. For the expansion policy and how to switch it, see [Cluster Maintenance](../User-Manual/Load-Balance_apache.md#_2-3-regiongroup-scaling-policy).
 
 ### 2.5 View Database Creation Information
 

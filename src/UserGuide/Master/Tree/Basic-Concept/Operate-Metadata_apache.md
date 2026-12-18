@@ -300,7 +300,7 @@ The following heterogeneous database parameters are supported:
 
 Note the following when configuring heterogeneous parameters:
 
-+ The maximum schema/data region group quotas, `maxSchemaRegionGroupNum` and `maxDataRegionGroupNum`, can be set or adjusted through SQL when creating or modifying a database only when `schema_region_group_extension_policy` and `data_region_group_extension_policy` in `iotdb-common.properties` are set to `CUSTOM`.
++ The maximum schema/data region group quotas, `maxSchemaRegionGroupNum` and `maxDataRegionGroupNum`, can be set or adjusted through SQL when creating or modifying a database only when `schema_region_group_extension_policy` and `data_region_group_extension_policy` in `iotdb-system.properties` are set to `CUSTOM`.
 + `MAX_SCHEMA_REGION_GROUP_NUM` and `MAX_DATA_REGION_GROUP_NUM` are supported starting from V2.0.11.
 
 #### Set Heterogeneous Parameters When Creating a Database
@@ -370,6 +370,8 @@ The columns in the query result are, in order:
 + Number of DataRegionGroups currently owned by the database
 + Maximum number of DataRegionGroups allowed for the database
 + Whether the database needs to actively maintain the last cache (`NeedLastCache`, supported since V2.0.12)
+
+Note: `SchemaRegionGroupNum` and `DataRegionGroupNum` indicate the number of RegionGroups currently created for the database, while `MaxSchemaRegionGroupNum` and `MaxDataRegionGroupNum` indicate the maximum number of groups of the corresponding type. The actual number of groups is jointly determined by the expansion policy, the number of activated distinct series slots, the database's minimum group count, and the resource limit. An empty database does not create RegionGroups immediately just because a minimum group count is configured, and changing the policy does not automatically reduce existing groups. To view the nodes on which replicas reside and the partition distribution, execute `SHOW SCHEMA REGIONS OF DATABASE <database_name>` and `SHOW DATA REGIONS OF DATABASE <database_name>`; the results list one row per replica, so count RegionGroups by distinct Region ID. For the expansion policy and how to switch it, see [Cluster Maintenance](../User-Manual/Load-Balance_apache.md#_2-3-regiongroup-scaling-policy).
 
 ## 2. Device Template
 

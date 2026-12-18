@@ -80,7 +80,7 @@ CREATE DATABASE (IF NOT EXISTS)? <DATABASE_NAME> (WITH properties)?
 **注意：**
 
 - 属性的大小写不敏感，有关详细信息请参阅[大小写敏感规则](../SQL-Manual/Identifier.md#大小写敏感性)。
-- 仅当 `iotdb-common.properties` 配置文件中的 `schema_region_group_extension_policy` 和 `data_region_group_extension_policy` 参数设置为 `CUSTOM` 策略时，才支持通过 SQL 在创建或修改数据库时设置或调整 schema/data region group 最大配额，即 `maxSchemaRegionGroupNum` 和 `maxDataRegionGroupNum`。
+- 仅当 `iotdb-system.properties` 配置文件中的 `schema_region_group_extension_policy` 和 `data_region_group_extension_policy` 参数设置为 `CUSTOM` 策略时，才支持通过 SQL 在创建或修改数据库时设置或调整 schema/data region group 最大配额，即 `maxSchemaRegionGroupNum` 和 `maxDataRegionGroupNum`。
 
 - `NEED_LAST_CACHE` 自 V2.0.12 起支持。设置为 `false` 时，该数据库下后续创建且未显式指定 `need_last_cache` 的表/视图默认不需要主动维护 last cache。
 
@@ -170,6 +170,8 @@ SHOW DATABASES DETAILS;
 |information_schema|    INF|                   null|                 null|                 null|                null|                   null|              null|                 null|        false|
 +------------------+-------+-----------------------+---------------------+---------------------+--------------------+-----------------------+------------------+---------------------+-------------+
 ```
+
+注意：`SchemaRegionGroupNum` 和 `DataRegionGroupNum` 表示数据库当前已创建的 RegionGroup 数量，`MaxSchemaRegionGroupNum` 和 `MaxDataRegionGroupNum` 表示对应类型允许创建的最大组数。实际组数由扩容策略、已激活的不同 series slot 数量、数据库最小组数和资源上限共同决定。空数据库不会仅因配置了最小组数就立即创建 RegionGroup，切换策略也不会自动减少已有组。要查看副本所在节点和分区分布，可执行 `SHOW SCHEMA REGIONS OF DATABASE <database_name>` 和 `SHOW DATA REGIONS OF DATABASE <database_name>`；结果按副本返回多行，统计 RegionGroup 时应按不同 Region ID 计数。扩容策略及切换方法请参阅[集群维护](../User-Manual/Load-Balance_apache.md#_2-3-regiongroup-扩容策略)。
 
 ### 2.5 查看数据库的创建信息
 
