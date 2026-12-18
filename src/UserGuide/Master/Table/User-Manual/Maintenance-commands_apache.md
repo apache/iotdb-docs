@@ -585,6 +585,117 @@ Total line number = 28
 It costs 0.010s
 ```
 
+### 1.13 Viewing Cluster Node Status
+
+**Description**: Returns the node ID, node type, and status of each node (ConfigNode / DataNode) in the cluster. When the cluster contains a DataNode in read-only status, an extra StatusReason column appears in the result to explain why the node is read-only.
+
+> Supported since V2.0.13: the status column supports Stopped, and the result can return the read-only reason.
+
+**Syntax**:
+
+```SQL
+showClusterStatement
+    : SHOW CLUSTER
+    ;
+
+showClusterDetailsStatement
+    : SHOW CLUSTER DETAILS
+    ;
+
+showDataNodesStatement
+    : SHOW DATANODES
+    ;
+
+showConfigNodesStatement
+    : SHOW CONFIGNODES
+    ;
+```
+
+**Status description**:
+
+| Status | Meaning | Typical Scenario |
+| ---------------- | -------- | ------------------ |
+| Running | The node is running normally | The node has joined the cluster and is providing services normally |
+| Unknown | The node is disconnected | The node is down, the network is disconnected, power is lost, or it has never joined the cluster since startup |
+| Removing | The node is being removed | A node removal operation has been executed and the process has not finished yet |
+| ReadOnly | The node is read-only (DataNode only) | Insufficient disk space, manually set by the administrator, an unrecoverable error, or the node is stopping |
+| Stopped | The node is actively stopped | Planned downtime, such as version upgrade, routine maintenance, or scale-in |
+
+**Read-only reason description (StatusReason column)**:
+
+| Reason | Meaning | Scenario |
+| ---------------- | -------- | ------------------ |
+| DiskFull | Insufficient disk space | The free space of the disk where the data directory resides is below the threshold (5% by default) |
+| Manual | Set to read-only manually by the administrator | SET SYSTEM TO READONLY has been executed |
+| Stopping | The node is stopping | The node rejects new writes while stopping, which is normal protection behavior |
+| UnrecoverableError, &lt;occurrence time&gt;, &lt;exception message&gt; | Unrecoverable error | An error that cannot be recovered automatically occurred inside the node, such as a failure to write data to disk |
+
+**Result description**:
+
+- The StatusReason column is appended as the last column of the query result; only SHOW CLUSTER, SHOW CLUSTER DETAILS, and SHOW DATANODES may return this column, while SHOW CONFIGNODES does not;
+- If any node in the current query result has a read-only reason, all node rows display the StatusReason column; for nodes without a reason, the value is null;
+- If none of the nodes in the current query result has a reason (for example, all nodes are Running), the column is not displayed and the result is exactly the same as in earlier versions;
+- The reason content is at most 256 characters; any excess part is truncated and ends with `...`.
+
+**Examples**:
+
+Example 1: All nodes are normal (no StatusReason column)
+
+```SQL
+IoTDB> SHOW CLUSTER
+```
+
+**Result**:
+
+```SQL
++------+----------+-------+---------------+------------+---------------+---------+
+|NodeID|  NodeType| Status|InternalAddress|InternalPort|        Version|BuildInfo|
++------+----------+-------+---------------+------------+---------------+---------+
+|     0|ConfigNode|Running|      127.0.0.1|       10710|         2.0.13|  xxxxxxx|
+|     1|  DataNode|Running|      127.0.0.1|       10730|         2.0.13|  xxxxxxx|
++------+----------+-------+---------------+------------+---------------+---------+
+```
+
+Example 2: Manually set to read-only (Manual)
+
+```SQL
+IoTDB> SET SYSTEM TO READONLY
+IoTDB> SHOW CLUSTER
+```
+
+**Result**:
+
+```SQL
++------+----------+--------+---------------+------------+---------------+---------+------------+
+|NodeID|  NodeType|  Status|InternalAddress|InternalPort|        Version|BuildInfo|StatusReason|
++------+----------+--------+---------------+------------+---------------+---------+------------+
+|     0|ConfigNode| Running|      127.0.0.1|       10710|         2.0.13|  xxxxxxx|        null|
+|     1|  DataNode|ReadOnly|      127.0.0.1|       10730|         2.0.13|  xxxxxxx|      Manual|
++------+----------+--------+---------------+------------+---------------+---------+------------+
+```
+
+Example 3: Read-only due to insufficient disk space (DiskFull)
+
+```SQL
+IoTDB> SHOW DATANODES
+```
+
+**Result**:
+
+```SQL
++------+--------+----------+-------+-------------+---------------+------------+
+|NodeID|  Status|RpcAddress|RpcPort|DataRegionNum|SchemaRegionNum|StatusReason|
++------+--------+----------+-------+-------------+---------------+------------+
+|     1|ReadOnly| 127.0.0.1|   6667|            1|              1|    DiskFull|
++------+--------+----------+-------+-------------+---------------+------------+
+```
+
+**Notes**:
+
+- After the node restarts, its status returns to Running and the read-only reason is cleared;
+- Nodes in Stopped or Unknown status do not provide services;
+- Executing SET SYSTEM TO RUNNING can clear the read-only state caused by any reason (including UnrecoverableError).
+
 ## 2. Status Setting
 
 ### 2.1 Setting the Connected Model
