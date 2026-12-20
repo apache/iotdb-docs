@@ -25,6 +25,7 @@ This page collects community-contributed tools, applications, and other ecosyste
 | Project | Type | Author/Maintainer | Description | Repository |
 | --- | --- | --- | --- | --- |
 | IoTDB Dashboard | Web console | [k26k26](https://github.com/k26k26) | A community-provided web console project for Apache IoTDB. See the project README for detailed features. | [GitHub repository](https://github.com/k26k26/iotdb-dashboard) · [Chinese README](https://github.com/k26k26/iotdb-dashboard/blob/main/README_ZH.md) |
+| Paymos IoTDB Sink | Connector / Sink | [Paymos Labs](https://paymos.io/) | Time-series ingestion sink writing verified Paymos POS and merchant crypto payment settlement telemetry into Apache IoTDB via REST v2 or native Session API. | [GitHub repository](https://github.com/Paymos-labs/iotdb-paymos-sink) |
 
 ## Adding a Project
 
